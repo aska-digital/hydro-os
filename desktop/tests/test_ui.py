@@ -26,7 +26,7 @@ class Ui(unittest.TestCase):
             os.makedirs(folder)
         shutil.copy(os.path.join(HERE, "stubs/omarchy-shell"), self.bin)
         for name in ("busctl", "wl-copy", "eng", "job", "site", "drawings", "hydro", "gio", "jarvis-ask", "omarchy-capture-text",
-                     "omarchy-capture-screenshot", "omarchy-dictation", "omarchy-reminder", "omarchy-launch-webapp", "plocate"):
+                     "omarchy-capture-screenshot", "omarchy-dictation", "jarvis-do", "omarchy-launch-webapp", "plocate"):
             self.tool(name)
         self.env = {"HOME": self.home, "PATH": f"{self.bin}:/usr/share/omarchy/bin:/usr/bin", "STUB": self.stub, "LANG": "C.UTF-8",
                     "XDG_RUNTIME_DIR": self.rundir, "OMARCHY_PATH": "/usr/share/omarchy"}
@@ -105,8 +105,9 @@ class Ui(unittest.TestCase):
         self.env["PATH"] = self.env["PATH"].replace("/usr/share/omarchy/bin", self.bin)
         for name in ("omarchy-notification-send", "omarchy-menu-input", "omarchy-menu-select"):
             os.symlink(f"/usr/share/omarchy/bin/{name}", os.path.join(self.bin, name))
-        for command in ("calc", "ask", "job-open", "job-new", "note", "site", "drawing", "health"):
-            self.ui(command, "x", code=1)
+        self.file("Templates/Letter.odt")
+        for command in ("calc", "ask", "job-open", "job-new", "note", "site", "drawing", "health", "letter"):
+            self.ui(command, "x", answers=["Letter"], code=1)
             self.assertIn("not installed", self.said[0]["headline"], command)
 
     def test_find(self):
@@ -141,7 +142,7 @@ class Ui(unittest.TestCase):
         self.assertIn("new plan.pdf\tDownloads · today", self.asked[0]["options"])
 
     def jobs(self, *names, current=""):
-        self.tool("job", list={"out": json.dumps([{"name": n, "path": "/x"} for n in names])}, path={"out": self.home + "/Jobs/X\n"},
+        self.tool("job", list={"out": json.dumps([{"name": n, "path": "/x"} for n in names])}, path={"out": self.home + "/Jobs/X\n"}, add={"out": "Added to Oak St: 1 file in Drawings.\n"},
                   current={"out": current + "\n"} if current else {"exit": 1, "err": "No job is open."})
 
     def test_jobs(self):
@@ -156,9 +157,11 @@ class Ui(unittest.TestCase):
         self.jobs()
         self.ui("job-open", answers=["First"])
         self.assertEqual(self.ran[-1], ["job", "open", "First"])
-        self.tool("job", new={"exit": 1, "err": "There is already a job called Oak St."})
+        self.assertIn("no jobs yet", self.asked[0]["asked"])
+        self.tool("job", new={"exit": 1, "err": "There is already a job called Oak St. Open that one, or choose another name."})
         self.ui("job-new", "Oak St", code=1)
         self.assertIn("already", self.said[0]["detail"])
+        self.assertEqual(self.said[0]["buttons"][0]["argv"], ["job", "open", "Oak St"])
 
     def test_photos(self):
         self.jobs("Oak St", current="Oak St")
@@ -167,27 +170,87 @@ class Ui(unittest.TestCase):
         self.file("Downloads/PXL_20201224_1.jpg"), self.file("Downloads/notes.pdf"), self.file("Downloads/old.jpg", age_days=90)
         today = datetime.date.today().isoformat()
         self.file("Downloads/IMG 1's.HEIC", "aa"), self.file("Downloads/b.jpg", "bb")
+        # The real job command copies: it reads the day from the photo itself, and never replaces a file.
+        real = os.path.join(HERE, "../../engineer/bin/job")
+        with open(os.path.join(self.bin, "job"), "w") as f:
+            f.write(f'#!/bin/sh\nexec "{os.path.realpath(real)}" "$@"\n')
+        subprocess.run([real, "new", "Oak St"], env=self.env, check=True, stdout=subprocess.DEVNULL)
         phone = os.path.join(self.rundir, "gvfs/mtp:host=Phone/Internal storage/DCIM/Camera")
         os.makedirs(phone)
         with open(phone + "/b.jpg", "w") as f:
             f.write("another b")
         self.ui("photos", answers=["Today", "Oak"])
-        folder = os.path.join(self.home, "Jobs/X/Photos", today)
-        self.assertEqual(sorted(os.listdir(folder)), ["IMG 1's.HEIC", "b-2.jpg", "b.jpg"])
-        self.assertEqual(self.said[-1]["headline"], "3 photos added to Oak St")
+        self.assertTrue(any(o.startswith("Today, ") for o in self.asked[0]["options"]))
+        folder = os.path.join(self.home, "Jobs/Oak St/Photos", today)
+        self.assertEqual(sorted(os.listdir(folder)), ["IMG 1's.HEIC", "b (2).jpg", "b.jpg"])
+        self.assertEqual(self.said[-1]["headline"], f"Added to Oak St: 3 files in Photos/{today}.")
         self.assertEqual(self.said[-1]["replaces"], "7")
         self.ui("photos", answers=["Today", "Oak"])
-        self.assertEqual(self.said[-1]["headline"], "Those photos were already there")
+        self.assertEqual((self.said[-1]["headline"], self.said[-1]["detail"]), ("Nothing new to add to Oak St.", "3 files were already there."))
         self.assertEqual(len(os.listdir(folder)), 3)
+
+    def test_letter(self):
+        self.jobs("Oak St", current="Oak St")
+        self.ui("letter", code=1)
+        self.assertIn("no letter", self.said[0]["headline"])
+        self.file("Templates/Letter.odt", "Dear"), self.file("Templates/Request (RFI).odt")
+        first = os.path.join(self.home, "Jobs/X/Letters", f"Letter {datetime.date.today().isoformat()}")
+        self.ui("letter", answers=["Letter", "Oak"])
+        self.assertEqual(self.asked[0]["options"], ["Letter", "Request (RFI)"])
+        self.assertEqual(self.ran[-1], ["gio", "open", first + ".odt"])
+        with open(first + ".odt", "a") as f:
+            f.write(" Sir")
+        self.ui("letter", answers=["Letter", "Oak"])
+        self.assertEqual(self.ran[-1], ["gio", "open", first + "-2.odt"])
+        with open(first + ".odt") as f:
+            self.assertEqual(f.read(), "Dear Sir")
+
+    def test_health_always_answers(self):
+        good = {"ok": True, "attention": [], "good_to_know": [{"text": "No printer is set up.", "fix": "x"}], "fine": ["76 keys work"]}
+        self.tool("hydro", out=json.dumps(good))
+        self.ui("health")
+        self.assertEqual(self.said[0]["headline"], "Everything is fine")
+        self.assertIn("76 keys work\nGood to know: No printer", self.said[0]["detail"])
+        bad = {"ok": False, "attention": [{"text": "The disk is full.", "fix": "Empty the bin."}], "good_to_know": [], "fine": []}
+        self.tool("hydro", out=json.dumps(bad))
+        self.ui("health")
+        self.assertEqual((self.said[0]["headline"], self.said[0]["detail"]), ("1 thing needs attention", "The disk is full. Empty the bin."))
+        self.assertEqual(self.said[0]["buttons"][0]["argv"][:2], ["hydro-ui", "ask"])
+        self.assertIn("Empty the bin.", self.said[0]["buttons"][0]["argv"][2])
+        self.tool("hydro", exit=1, err="It broke.")
+        self.ui("health", code=1)
+        self.assertIn("It broke.", self.said[0]["detail"])
+
+    def test_text_in_another_language(self):
+        with open(os.path.join(self.bin, "omarchy-capture-text"), "w") as f:
+            f.write('#!/bin/bash\necho "$OMARCHY_OCR_LANGS" >> "$HOME/langs"; exit 1\n')
+        self.ui("text", code=1)
+        self.ui("text", "ara+urd+eng", code=1)
+        self.assertEqual(self.said[0]["buttons"][0]["argv"], ["hydro-ui", "text", "ara+urd+eng"])
+        with open(self.home + "/langs") as f:
+            self.assertEqual(f.read().split(), ["eng", "ara+urd+eng"])
 
     def test_site(self):
         page = self.file("Jobs/X/site check.html")
         self.tool("site", out=page + "\n")
         self.ui("site", answers=["1 Main St, Anytown"])
         self.assertEqual(self.said[-1]["buttons"][0]["argv"], ["gio", "open", page])
+        self.tool("site", out=page + "\n", err="Asking FEMA.\nSoil: not available, the service did not answer.\n")
+        self.ui("site", answers=["1 Main St, Anytown"])
+        self.assertEqual(self.said[-1]["detail"], "1 Main St, Anytown\nSoil: not available, the service did not answer.")
         self.tool("site", exit=1, err="There is no internet connection.")
         self.ui("site", "1 Main St", code=1)
         self.assertIn("no internet", self.said[-1]["detail"])
+        self.assertEqual(self.said[-1]["replaces"], "7")        # not next to a "please wait" that never ends
+
+    def test_reminder(self):
+        self.tool("jarvis-do", out="I will remind you at 4:30 PM: call Sam: 2 pm\n")
+        self.ui("reminder", answers=["- call Sam: 2 pm", "4:30 pm"])
+        self.assertEqual(self.ran[-1], ["jarvis-do", "reminder", "4:30 pm", " - call Sam: 2 pm"])
+        self.assertEqual((self.said[0]["headline"], self.said[0]["detail"]), ("I will remind you at 4:30 PM", "call Sam: 2 pm"))
+        self.tool("jarvis-do", exit=2, err="Say the time like 4:30pm.")
+        self.ui("reminder", answers=["call Sam", "soon"], code=1)
+        self.assertEqual(self.said[0]["buttons"][0]["argv"], ["hydro-ui", "reminder", "call Sam"])
 
     def test_drawing(self):
         self.tool("drawings", find={"out": json.dumps([{"sheet": "S-201", "title": "Framing plan", "snippet": "handrail at stair"}])})
@@ -202,8 +265,17 @@ class Ui(unittest.TestCase):
         odd = self.file(f"Downloads/--with it's {URDU}")
         self.ui("files", "job", odd, answers=["Oak"])
         self.assertEqual(self.ran[-1], ["job", "add", odd, "--job", "Oak St"])
+        self.assertEqual(self.said[0]["headline"], "Added to Oak St: 1 file in Drawings.")
         self.ui("files", "drawings", odd)
         self.assertEqual(self.ran[-2:], [["drawings", "add", odd], ["hydro", "open", "drawings"]])
+        self.jobs("Oak St", current="Oak St")
+        self.tool("drawings", out="2 sheets ready to quote.\n")
+        self.ui("files", "quote", odd)
+        self.assertEqual(self.ran[-1], ["drawings", "quote", odd, "--job", "Oak St"])
+        self.assertEqual(self.said[-1]["headline"], "2 sheets ready to quote.")
+        inside = self.file("Jobs/Elm/Drawings/a.pdf")
+        self.ui("files", "drawings", inside)
+        self.assertIn(["drawings", "add", inside], self.ran)      # it is Elm's, whichever job was opened last
         self.ui("files", "ask", odd, answers=["Is this signed?"])
         self.assertIn(odd, self.ran[-1][2])
         self.ui("files", "job", "/gone.pdf", code=1)
@@ -228,7 +300,7 @@ class Ui(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 4)
 
     def test_one_step_commands(self):
-        for command, expected in {"markup": "omarchy-capture-screenshot", "reminder": "omarchy-reminder", "health": "hydro",
+        for command, expected in {"markup": "omarchy-capture-screenshot",
                                   "dictate": "omarchy-dictation", "text": "omarchy-capture-text"}.items():
             self.ui(command)
             self.assertEqual(self.ran[-1][0], expected)

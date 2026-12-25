@@ -18,6 +18,8 @@ import sys
 HERE = os.path.dirname(os.path.realpath(__file__))
 STATE = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
 OMARCHY = os.environ.get("OMARCHY_PATH") or "/usr/share/omarchy"
+# Every word typed must fit the row, so these fit them all: "feet to meters", "open a quote".
+SMALL_WORDS = "a an and for from how i me my of please the to"
 
 
 def read_jsonc(path):
@@ -43,6 +45,8 @@ def build(home, stock, advanced):
         else:
             print(f"hydro-menu-build: Omarchy no longer has the row {row_id}", file=sys.stderr)
             continue
+        # Searched by whole words, never shown. Only what does something can be opened: "open job" is not the Jobs list.
+        row["description"] = " ".join(filter(None, [row.get("description"), SMALL_WORDS, "action" in row and "open"]))
         row["searchTerms"] = [*row.get("searchTerms", []), *row.pop("words", "").split()]
         if row.pop("hidden", False):
             # Kept for its children (all apps, lock and so on), reached from a row of ours.

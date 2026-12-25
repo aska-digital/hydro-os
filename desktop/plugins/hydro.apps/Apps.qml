@@ -38,12 +38,10 @@ BarWidget {
     var workspace = (monitor && monitor.activeWorkspace) || Hyprland.focusedWorkspace
     return workspace ? workspace.id : -1
   }
-  readonly property var windowCounts: {
-    var counts = {}, list = Hyprland.workspaces ? Hyprland.workspaces.values : []
-    for (var i = 0; i < list.length; i++) if (list[i] && list[i].toplevels) counts[list[i].id] = list[i].toplevels.values.length
-    return counts
-  }
-  readonly property var places: Places.list(root.apps, root.windowCounts, root.currentScreen)
+  readonly property var windows: (Hyprland.toplevels ? Hyprland.toplevels.values : []).map(function(w) {
+    return { screen: w.workspace ? w.workspace.id : 0, app: String((w.wayland ? w.wayland.appId : (w.lastIpcObject || {})["class"]) || "") }
+  })
+  readonly property var places: Places.list(root.apps, root.windows, root.currentScreen)
 
   // ---- Room. The clock sits in the middle of the bar, so the widget may run
   // from where it starts to the clock's left edge, less one lit indicator.

@@ -9,8 +9,13 @@ function readApps(text) {
     return app && typeof app.id === "string" && typeof app.name === "string" && app.workspace > 0
   }).map(function(app) {
     return { id: app.id, name: app.name, icon: String(app.icon || app.name.charAt(0)), screen: Number(app.workspace),
-             always: app.bar === true, keys: Array.isArray(app.keys) ? app.keys : [] }
+             windows: pattern(app["class"]), always: app.bar === true, keys: Array.isArray(app.keys) ? app.keys : [] }
   })
+}
+
+// Which windows are the app's, as "hydro open" and the window rules tell them. A bad pattern fits none.
+function pattern(text) {
+  try { return new RegExp(text || "$^") } catch (e) { return /$^/ }
 }
 
 // "SUPER + SHIFT + Q" as a person reads it: "Super+Shift+Q".
@@ -25,22 +30,24 @@ function keyLabel(keys) {
 
 // One place per app, then a number for every other screen in use. An app that
 // has no place of its own (bar: false) gets one while its screen is in use.
-// `windows` maps a screen number to how many windows it holds.
+// `windows` has the screen and the window class of each. An app is open when it
+// has a window, wherever that is: another program's window on its screen is not it.
 function list(apps, windows, current) {
   var places = [], taken = {}
   apps.forEach(function(app) {
-    var open = windows[app.screen] > 0, here = app.screen === current
-    taken[app.screen] = true
+    var open = windows.some(function(w) { return app.windows.test(w.app) }), here = app.screen === current
     if (!app.always && !open && !here) return
+    taken[app.screen] = true
     var key = keyLabel(app.keys)
     places.push({ key: "app:" + app.id, app: app.id, screen: app.screen, icon: app.icon, name: app.name, open: open, current: here,
                   tip: app.name + (key ? " (" + key + ")" : "") + (open ? "" : "\nClick to open it") })
   })
-  Object.keys(windows).map(Number).concat(current)
-    .filter(function(id, i, all) { return id > 0 && !taken[id] && (windows[id] > 0 || id === current) && all.indexOf(id) === i })
+  var used = windows.map(function(w) { return w.screen })
+  used.concat(current)
+    .filter(function(id, i, all) { return id > 0 && !taken[id] && all.indexOf(id) === i })
     .sort(function(a, b) { return a - b })
     .forEach(function(id) {
-      places.push({ key: "screen:" + id, app: "", screen: id, icon: String(id), name: "", open: windows[id] > 0, current: id === current,
+      places.push({ key: "screen:" + id, app: "", screen: id, icon: String(id), name: "", open: used.indexOf(id) >= 0, current: id === current,
                     tip: "Screen " + id + (id < 10 ? " (Super+" + id + ")" : "") })
     })
   return places

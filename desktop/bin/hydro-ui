@@ -8,9 +8,10 @@
   hydro-ui job-new [NAME]    start a job
   hydro-ui note [TEXT]       add a note to a job
   hydro-ui photos            bring phone photos into a job
+  hydro-ui letter            start a letter or form for a job
   hydro-ui site [ADDRESS]    public data about a site
   hydro-ui drawing [WORDS]   find a sheet in the drawings
-  hydro-ui text              copy text from the screen
+  hydro-ui text [LANGUAGES]  copy text from the screen; ara+urd+eng for Arabic and Urdu
   hydro-ui markup            take a picture of the screen and draw on it
   hydro-ui dictate           speak instead of typing
   hydro-ui reminder          set a reminder
@@ -21,6 +22,7 @@ Questions are asked through the desktop's own menu, answers come as pop-up
 messages. Words given on the command line answer the first question.
 """
 import datetime
+import errno
 import glob
 import json
 import os
@@ -104,12 +106,20 @@ def pick(prompt, rows):
     return values[menu("omarchy-menu-select", prompt, *options, "--", "--width", "560")]
 
 
-def tell(headline, detail="", buttons=(), data=(), glyph="󰋼", urgency="normal", seconds=15, replace=None):
+busy = ""  # the "please wait" message on the screen, which the next message takes the place of
+
+
+def wait(headline, detail, glyph):
+    global busy
+    busy = tell(headline, detail, glyph=glyph, seconds=600)
+
+
+def tell(headline, detail="", buttons=(), data=(), glyph="󰋼", urgency="normal", seconds=15):
     """Show a message. Each button is (label, command words...); `data` is added to all of them."""
     if sys.stdout.isatty():
         print(headline, detail, sep="\n")
     argv = ["omarchy-notification-send", "-p", "-g", glyph, "-u", urgency, "-t", str(seconds * 1000)]
-    argv += ["-r", replace] if replace else []
+    argv += ["-r", busy] if busy else []
     argv += [headline, detail]
     for label, *words in buttons:
         argv += ["--action", label, *words]
@@ -296,12 +306,14 @@ def current_job():
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
-def job_new(given=""):
+def job_new(given="", first=False):
     need("job", "The jobs tool")
-    name = ask("Name of the new job, like Smith Street garage", given)
+    name = ask("You have no jobs yet. Name the first one, like Smith Street garage" if first else "Name of the new job, like Smith Street garage", given)
     result = run("job", "new", words(name))
     if result.returncode:
-        raise Problem("The job was not made.", why(result, "Please try another name."))
+        there = re.search(r"already a job called (.+?)\. Open", result.stderr)
+        raise Problem("The job was not made.", why(result, "Please try another name."),
+                      *([("Open that job", "job", "open", there[1])] if there else []), ("Try again", "hydro-ui", "job-new"))
     return name
 
 
@@ -311,14 +323,14 @@ def choose_job(prompt):
         names.remove(now)
         names.insert(0, now)
     if not names:
-        return job_new()
+        return job_new(first=True)
     rows = [("󰃖", name, "the job you opened last" if name == now else "", name) for name in names]
     return pick(prompt, rows + [("󰐕", "New job", "", None)]) or job_new()
 
 
 def job_do(*argv, failed):
     need("job", "The jobs tool")
-    result = run("job", *argv, timeout=600)
+    result = run("job", *argv, timeout=None)  # a month of photos over the cable can take long
     if result.returncode:
         raise Problem(failed, why(result, ""))
     return result.stdout.strip()
@@ -339,16 +351,39 @@ def note(given=""):
     tell("Note saved", f"{name}\n{text}", [("Open the job", "job", "open")], [name], "󰎜", seconds=8)
 
 
+def letter(given=""):
+    folder = os.path.join(HOME, "Templates")
+    forms = sorted(f for f in glob.glob(os.path.join(glob.escape(folder), "*.*")) if os.path.isfile(f))
+    if not forms:
+        raise Problem("There is no letter or form to start from.", "They belong in the Templates folder.")
+    stem = lambda path: os.path.splitext(os.path.basename(path))[0]
+    form = pick("New letter or form", [(ICONS.get(os.path.splitext(f)[1].lower(), FILE_ICON), stem(f), "", f) for f in forms])
+    name = choose_job("Which job is it for?")
+    target = os.path.join(job_do("path", name, failed="The job's folder was not found.").splitlines()[-1], "Letters")
+    os.makedirs(target, exist_ok=True)
+    first, ext = os.path.join(target, f"{stem(form)} {datetime.date.today().isoformat()}"), os.path.splitext(form)[1]
+    path, number = first + ext, 1
+    while os.path.exists(path):
+        number += 1
+        path = f"{first}-{number}{ext}"
+    try:
+        shutil.copyfile(form, path)
+    except OSError:
+        os.unlink(path)  # an empty letter is worse than none
+        raise
+    open_file(path)
+
+
 def add_to_job(paths):
     name = choose_job("Add to which job?")
-    job_do("add", *paths, "--job", name, failed="Nothing was added.")
-    tell(f"{plural(len(paths), 'file')} added", name, [("Open the job", "job", "open")], [name], "󰃖")
+    where, *there = job_do("add", *paths, "--job", name, failed="Not everything was added.").splitlines()
+    tell(where, "\n".join(there), [("Open the job", "job", "open")], [name], "󰃖")
 
 
 # ---- Photos
 
 def taken(path):
-    """The day a photo was taken: phones put it in the name, otherwise the file's own date."""
+    """The day to list a photo under, without reading it over the cable: phones put it in the name, otherwise the file's own date."""
     named = re.search(r"(?<!\d)(20[2-4]\d)-?([01]\d)-?([0-3]\d)(?!\d)", os.path.basename(path))
     try:
         return datetime.date(*map(int, named.groups()))
@@ -385,49 +420,17 @@ def photos(given=""):
                       "Plug the phone in, unlock it and allow file access, or send the photos with LocalSend. Then try again.",
                       ("Try again", "hydro-ui", "photos"), ("Open LocalSend", "localsend"))
     dates = sorted(days, reverse=True)
-    rows = [("󰃭", f"{day(time.mktime(d.timetuple())).capitalize()}, {d:%A}", plural(len(days[d]), "photo"), [d]) for d in dates]
+    title = lambda d: day(time.mktime(d.timetuple()))
+    rows = [("󰃭", f"{title(d)[0].upper()}{title(d)[1:]}, {d:%A}", plural(len(days[d]), "photo"), [d]) for d in dates]
     if len(dates) > 1:
         rows.insert(0, ("󰋹", "All of them", f"{plural(sum(map(len, days.values())), 'photo')}, the last month", dates))
     picked = pick("Photos from the phone and Downloads" if phone else "Photos from Downloads", rows)
     name = choose_job("Which job are they for?")
-    target = job_do("path", name, failed="The job's folder was not found.").splitlines()[-1]
-    total = sum(len(days[d]) for d in picked)
-    toast = tell(f"Copying {plural(total, 'photo')}", name, glyph="󰋹", seconds=600)
-    copied = there = 0
-    try:
-        for date in picked:
-            folder = os.path.join(target, "Photos", date.isoformat())
-            os.makedirs(folder, exist_ok=True)
-            for source in sorted(days[date]):
-                if copy_photo(source, folder):
-                    copied += 1
-                else:
-                    there += 1
-    except OSError as error:
-        raise Problem(f"The copying stopped after {plural(copied, 'photo')}.", f"{error.strerror}. The originals are untouched.") from None
-    folder = os.path.join(target, "Photos", *([picked[0].isoformat()] if len(picked) == 1 else []))
-    tell(f"{plural(copied, 'photo')} added to {name}" if copied else "Those photos were already there",
-         f"{there} were already there." if there and copied else "", [("Open", "gio", "open")], [folder], "󰋹", replace=toast)
-
-
-def copy_photo(source, folder):
-    """Copy without ever replacing a different photo. False if it is already there."""
-    stem, ext = os.path.splitext(os.path.basename(source))
-    size, number = os.stat(source).st_size, 1
-    target = os.path.join(folder, stem + ext)
-    while os.path.exists(target):
-        if os.stat(target).st_size == size:
-            return False
-        number += 1
-        target = os.path.join(folder, f"{stem}-{number}{ext}")
-    part = os.path.join(folder, f".{stem}{ext}.part")
-    try:
-        shutil.copy2(source, part)
-        os.rename(part, target)
-    finally:
-        if os.path.exists(part):
-            os.unlink(part)
-    return True
+    chosen = sorted(photo for d in picked for photo in days[d])
+    wait(f"Copying {plural(len(chosen), 'photo')}", name, "󰋹")
+    where, *there = job_do("add", *chosen, "--job", name, failed="The copying stopped. Your originals are safe.").splitlines()
+    folder = os.path.join(job_do("path", name, failed="The job's folder was not found.").splitlines()[-1], "Photos")
+    tell(where, "\n".join(there), [("Open the photos", "gio", "open")], [folder], "󰋹")
 
 
 def to_jpg(paths):
@@ -466,37 +469,43 @@ def drawing(given=""):
         raise Problem("The sheet did not open.", why(result, ""))
 
 
-def add_drawings(paths, then="drawings"):
+def add_drawings(paths, command="add"):
     need("drawings", "The drawings tool")
-    toast = tell("Reading the drawings", "A large set takes a minute.", glyph=DRAWING_ICON, seconds=600)
-    name = current_job()
-    result = run("drawings", "add", *paths, *(["--job", name] if name else []), timeout=1800)
+    wait("Reading the drawings", "A large set takes a minute.", DRAWING_ICON)
+    # A drawing that is in a job already stays with that one. Others go to the job he opened last.
+    in_a_job = any(os.path.realpath(p).startswith(os.path.realpath(os.path.join(HOME, "Jobs")) + "/") for p in paths)
+    name = "" if in_a_job else current_job()
+    result = run("drawings", command, *paths, *(["--job", name] if name else []), timeout=1800)
     if result.returncode:
         raise Problem("The drawings were not added.", why(result, ""))
-    tell(f"{plural(len(paths), 'drawing')} added", name, glyph=DRAWING_ICON, seconds=6, replace=toast)
-    become("hydro", "open", then)
+    done, *more = (result.stdout + result.stderr).strip().splitlines() or ["The drawings are ready"]
+    tell(done, "\n".join(more), glyph=DRAWING_ICON, seconds=8)
+    if command == "add":  # to quote them, the drawings tool shows its own question
+        become("hydro", "open", "drawings")
 
 
 def site(given=""):
     need("site", "The site check")
     address = ask("Site address, or its latitude, longitude", given)
-    toast = tell("Checking the site", f"{address}\nThis takes up to a minute.", glyph="󰍒", seconds=600)
+    wait("Checking the site", f"{address}\nThis can take a minute or two.", "󰍒")
     result = run("site", words(address), timeout=300)
     if result.returncode:
-        tell("The site check did not work.", why(result, "Please check the address and the internet connection."),
-             [("Try again", "hydro-ui", "site")], glyph="󰍒", replace=toast)
-        return 1
+        raise Problem("The site check did not work.", why(result, "Please check the address and the internet connection."),
+                      ("Try again", "hydro-ui", "site"))
     pages = [line.strip() for line in result.stdout.splitlines() if os.path.isfile(line.strip())]
-    tell("The site check is ready", address, [("Open", "gio", "open"), ("Show folder", "nautilus", "--select"),
-                                              ("Add to a job", "hydro-ui", "files", "job")] if pages else [], pages[:1], "󰍒", replace=toast, seconds=60)
+    missing = [line for line in result.stderr.splitlines() if ": not available" in line]
+    tell("The site check is ready", "\n".join([address, *missing]), [("Open", "gio", "open"), ("Show folder", "nautilus", "--select"),
+                                              ("Add to a job", "hydro-ui", "files", "job")] if pages else [], pages[:1], "󰍒", seconds=60)
 
 
 # ---- One command each
 
 def screen_text(given=""):
     need("omarchy-capture-text", "The screen reader")
+    os.environ["OMARCHY_OCR_LANGS"] = given or "eng"  # not all at once: that misread English five times as often
     if run("omarchy-capture-text", timeout=300).returncode:
-        raise Problem("I could not read any words there.", "Draw the box close around the words, or zoom in first.", ("Try again", "hydro-ui", "text"))
+        raise Problem("I could not read any words there.", "Draw the box close around the words, or zoom in first.",
+                      ("Try again", "hydro-ui", "text", *given.split()))
 
 
 def markup(given=""):
@@ -512,17 +521,33 @@ def dictate(given=""):
 
 
 def reminder(given=""):
-    need("omarchy-reminder", "The reminder tool")
-    become("omarchy-reminder", "-i")
+    """Jarvis sets it, by the clock. Omarchy's own reminder stands still while the laptop sleeps."""
+    need("jarvis-do", "The reminder tool")
+    text = ask("Remind you of what?", given)
+    when = ask("When? Minutes from now, like 20, or a time, like 4:30 pm")
+    result = run("jarvis-do", "reminder", when, words(text))
+    if result.returncode:
+        raise Problem("The reminder was not set.", why(result, "Please try again."), ("Try again", "hydro-ui", "reminder", text))
+    said, _, about = result.stdout.strip().partition(": ")
+    tell(said, about, [("See my reminders", "omarchy-reminder", "show")], glyph="󰀠", seconds=8)
 
 
 def health(given=""):
     need("hydro", "The health check")
-    become("hydro", "check", "--notify")
+    result = run("hydro", "check", "--json")
+    if result.returncode:
+        raise Problem("The health check did not work.", why(result, "Please try again."))
+    found = json.loads(result.stdout)
+    if bad := [f"{row['text']} {row['fix']}" for row in found["attention"]]:
+        tell(f"{plural(len(bad), 'thing')} {'needs' if len(bad) == 1 else 'need'} attention", "\n".join(bad[:3]),
+             [("Ask Jarvis", "hydro-ui", "ask")], ["Help me with what my computer reports: " + " ".join(bad)], "󰗶", seconds=60)
+    else:
+        notes = [f"Good to know: {row['text']}" for row in found["good_to_know"]]
+        tell("Everything is fine", "\n".join([", ".join(found["fine"]), *notes]), glyph="󰗶", seconds=30)
 
 
 COMMANDS = {"calc": calc, "find": find, "ask": jarvis, "job-open": job_open, "job-new": job_start, "note": note, "photos": photos,
-            "site": site, "drawing": drawing, "text": screen_text, "markup": markup, "dictate": dictate, "reminder": reminder, "health": health}
+            "letter": letter, "site": site, "drawing": drawing, "text": screen_text, "markup": markup, "dictate": dictate, "reminder": reminder, "health": health}
 
 
 def ask_about(paths):
@@ -530,7 +555,7 @@ def ask_about(paths):
     jarvis(ask(f"What about {names}?") + "\nThe file: " + "\nThe file: ".join(paths))
 
 
-FILE_COMMANDS = {"job": add_to_job, "drawings": add_drawings, "quote": lambda paths: add_drawings(paths, "quotes"), "ask": ask_about, "jpg": to_jpg}
+FILE_COMMANDS = {"job": add_to_job, "drawings": add_drawings, "quote": lambda paths: add_drawings(paths, "quote"), "ask": ask_about, "jpg": to_jpg}
 
 
 def main(argv):
@@ -558,7 +583,11 @@ def main(argv):
         print(headline, detail, file=sys.stderr)
         tell(headline, detail, buttons, glyph="󰀨")
         return 1
-    except Exception:
+    except Exception as error:
+        if getattr(error, "errno", None) in (errno.ENOSPC, errno.EDQUOT):
+            print("The disk is full.", file=sys.stderr)
+            tell("The disk is full, so that did not work.", "Empty the trash in Files, or delete something large. Then try again.", glyph="󰀨")
+            return 1
         log = os.path.join(HOME, ".cache/hydro/ui.log")
         os.makedirs(os.path.dirname(log), exist_ok=True)
         with open(log, "a", encoding="utf-8") as f:

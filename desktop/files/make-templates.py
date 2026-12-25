@@ -11,8 +11,28 @@ import zipfile
 from xml.sax.saxutils import escape
 
 # A page is a title, the facts at the top, then sections. A section is a heading and either
-# None (room to write), a number of lines, boxes to tick, or ("table", headings, empty rows).
+# None (room to write), a number of lines, boxes to tick, ("table", headings, empty rows), or running text with <fields>.
 PAGES = {
+    "Letter": ("Letter", [], [("", """<Your company>
+
+
+<Date>
+
+<Name>
+<Address>
+
+Job: <Job name and number>
+Subject: <What it is about>
+
+Dear <Name>,
+
+<Write here>
+
+Sincerely,
+
+
+
+<Your name>""")]),
     "Transmittal": ("Transmittal", ["Job", "Transmittal number", "Date", "To", "From", "Sent by"], [
         ("What is enclosed", ("table", ["Copies", "Number", "Revision", "Description"], 6)),
         ("Sent for", ["Approval", "Review and comment", "Your use", "Your records", "As you asked"]),
@@ -102,12 +122,14 @@ def table(rows, headings=("", "", "")):
 
 def content(title, facts, sections):
     facts = [line(escape(f), "Label") + line(field(f)) for f in facts]
-    out = [line(escape(title), "Title"), table([facts[i:i + 3] for i in range(0, len(facts), 3)])]
+    out = [line(escape(title), "Title"), table([facts[i:i + 3] for i in range(0, len(facts), 3)])] if facts else []
     for heading, what in sections:
         if heading:
             out.append(f'<text:h text:style-name="Heading_20_1" text:outline-level="1">{escape(heading)}</text:h>')
         if isinstance(what, int):
             out += [line()] * what
+        elif isinstance(what, str):
+            out += [line(re.sub("<(.+?)>", lambda m: field(m[1]), text)) for text in what.split("\n")]
         elif isinstance(what, tuple):
             _, headings, empty = what
             out.append(table([[line(escape(h), "Label") for h in headings], *[[line()] * len(headings)] * empty], headings))

@@ -43,7 +43,7 @@ for (const when of [COLD, SETTLED]) {
   assert.deepEqual(leaks.map(e => e.id), [])
 }
 assert(rows(m).filter(e => e.action && !ours.includes(e.id)).length === 0)
-for (const q of ["sudo", "reset", "factory", "channel", "dns", "docker", "remove", "uninstall", "install", "update", "firmware",
+for (const q of ["sudo", "reset", "factory", "channel", "dns", "docker", "remove", "uninstall", "install", "firmware",
   "theme", "wallpaper", "background", "hibernation", "passwordless", "gpu", "ssh", "plugin", "kernel", "learn"])
   assert.deepEqual(search(m, "root", q, SETTLED).map(e => e.id), [], q)
 
@@ -63,10 +63,22 @@ const expect = {
   "dictate": "home.tools.dictate", "voice": "home.tools.dictate", "remind": "home.tools.reminder", "alarm": "home.tools.reminder",
   "wifi": "home.settings.wifi", "wi-fi": "home.settings.wifi", "internet": "home.apps.browser", "network": "home.settings.wifi", "bluetooth": "home.settings.bluetooth",
   "sound": "home.settings.sound", "volume": "home.settings.sound", "night": "home.settings.night", "language": "home.settings.language",
-  "urdu": "home.settings.language", "keys": "home.settings.keys", "shortcuts": "home.settings.keys", "slow": "home.settings.health",
+  "urdu language": "home.settings.language", "copy urdu": "home.tools.arabic", "keys": "home.settings.keys", "shortcuts": "home.settings.keys", "slow": "home.settings.health",
   "help": "home.settings", "battery": "home.settings.battery", "browser": "home.apps.browser", "usb": "home.apps.files",
   "all apps": "home.apps.all", "lock": "home.lock", "shut down": "home.lock", "restart": "home.lock", "turn off": "home.lock",
-  "word": "apps.libreoffice-writer", "excel": "apps.libreoffice-calc"
+  "word": "apps.libreoffice-writer", "excel": "apps.libreoffice-calc",
+  "calculate": "apps.hydro-calculator", "calculater": "apps.hydro-calculator", "feet to meters": "apps.hydro-calculator", "epoxy": "apps.hydro-calculator",
+  "beam": "apps.hydro-calculator", "quotation": "apps.hydro-quotes", "invoice": "apps.hydro-quotes", "proposal": "apps.hydro-quotes", "carbon fiber": "apps.hydro-quotes",
+  "open a quote": "apps.hydro-quotes", "autocad": "apps.org.freecad.FreeCAD", "dwg": "apps.org.freecad.FreeCAD",
+  "start a new job": "home.jobs.new", "daily log": "home.jobs.note", "take a photo": "home.jobs.photos", "photo from phone": "home.jobs.photos",
+  "letter": "home.jobs.letter", "rfi": "home.jobs.letter", "submittal": "home.jobs.letter", "site report": "home.jobs.letter",
+  "watsapp": "apps.WhatsApp", "send a message": "apps.WhatsApp", "outlook": "apps.Gmail", "calendar": "home.messages.calendar",
+  "chatgpt": "apps.hydro-jarvis", "translate": "apps.hydro-jarvis", "snipping tool": "home.tools.markup", "scanner": "home.tools.text",
+  "my documents": "home.apps.files", "recycle bin": "home.apps.files", "brightness": "home.settings.screen.brighter",
+  "bigger text": "home.settings.screen.bigger", "font size": "home.settings.screen.bigger", "projector": "home.settings.screen.mirror",
+  "second screen": "home.settings.screen.mirror", "screen": "home.settings.screen", "keyboard language": "home.settings.language",
+  "اردو": "home.settings.language", "backup": "home.settings.health", "printer": "home.settings.health", "update": "home.settings.update",
+  "control panel": "home.settings", "open settings": "home.settings", "open jobs": "home.jobs.open", "wifi password": "home.settings.wifi", "log off": "home.lock"
 }
 const missed = []
 for (const [q, id] of Object.entries(expect)) {

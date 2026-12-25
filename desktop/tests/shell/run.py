@@ -19,15 +19,16 @@ SHELL = os.path.join(os.environ.get("OMARCHY_PATH", "/usr/share/omarchy"), "shel
 
 
 def answers(windows, current):
+    """windows: the window classes on each screen."""
     screens = sorted({*windows, current})
-    workspace = lambda n: {"id": n, "name": str(n), "monitor": "eDP-1", "monitorID": 0, "windows": windows.get(n, 0),
+    workspace = lambda n: {"id": n, "name": str(n), "monitor": "eDP-1", "monitorID": 0, "windows": len(windows.get(n, ())),
                            "hasfullscreen": False, "lastwindow": "0x0", "lastwindowtitle": "", "ispersistent": False}
     clients, address = [], 0x1000
-    for n, count in windows.items():
-        for _ in range(count):
+    for n, classes in windows.items():
+        for name in classes:
             address += 1
             clients.append({"address": hex(address), "mapped": True, "hidden": False, "workspace": {"id": n, "name": str(n)},
-                            "class": "x", "title": "x", "monitor": 0, "pid": 1, "fullscreen": 0, "focusHistoryID": 0})
+                            "class": name, "title": "x", "monitor": 0, "pid": 1, "fullscreen": 0, "focusHistoryID": 0})
     monitor = {"id": 0, "name": "eDP-1", "description": "", "width": 1920, "height": 1080, "x": 0, "y": 0, "scale": 1.5, "focused": True,
                "activeWorkspace": {"id": current, "name": str(current)}, "specialWorkspace": {"id": 0, "name": ""}}
     return {"monitors": [monitor], "workspaces": [workspace(n) for n in screens], "clients": clients,
@@ -103,24 +104,26 @@ def main():
         apps = f.read()
     always = [a["id"] for a in json.loads(apps)["apps"] if a["bar"]]
 
-    r = bar({1: 1, 2: 1, 7: 1, 9: 1}, 9, apps, shot=shot("day"))
+    gmail, crm = ["chrome-mail.google.com__mail-Default"], ["chrome-127.0.0.1__-Default"]
+    r = bar({1: ["soffice"], 2: gmail, 7: ["foot"], 9: crm}, 9, apps, shot=shot("day"))
     keys = {p["key"]: p for p in r["places"]}
     clear(r)
     assert [f"app:{a}" for a in always] == [k for k in keys if k.startswith("app:")]
     assert keys["app:crm"]["current"] and keys["app:crm"]["name"] and keys["app:gmail"]["open"] and not keys["app:cad"]["open"]
+    assert not keys["app:whatsapp"]["open"], "a letter on that screen is not WhatsApp"
     assert keys["screen:7"]["open"] and r["suppressed"]
     assert r["ran"][0] == "omarchy-menu toggle home" and "hydro open 'whatsapp'" in r["ran"] and r["ran"][-1] == "jarvis-ptt toggle"
     assert any("workspace = \"7\"" in c for c in r["ran"])
 
-    r = bar({n: 1 for n in range(1, 15)}, 8, apps, shot=shot("everything-open"))
+    r = bar({n: ["foot"] for n in range(1, 15)}, 8, apps, shot=shot("everything-open"))
     clear(r)
     assert any(p["key"] == "screen:8" and p["current"] for p in r["places"])
 
     r = bar({}, 1, None, shot=shot("no-apps-file"))
     assert [p["key"] for p in r["places"]] == ["screen:1"]
-    r = bar({3: 1}, 1, "{ not json")
+    r = bar({3: ["foot"]}, 1, "{ not json")
     assert [p["key"] for p in r["places"]] == ["screen:1", "screen:3"]
-    r = bar({1: 1}, 1, apps, vertical=True)
+    r = bar({1: ["foot"]}, 1, apps, vertical=True)
     assert len(r["places"]) == len(always)
     print("bar: loads, fits and answers clicks without a screen")
 

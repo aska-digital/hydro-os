@@ -27,7 +27,7 @@ class Templates(unittest.TestCase):
             pdf = file[:-3] + "pdf"
             self.assertRegex(subprocess.run(["pdfinfo", pdf], capture_output=True, text=True).stdout, r"Pages:\s+1\n")
             text = subprocess.run(["pdftotext", "-layout", pdf, "-"], capture_output=True, text=True).stdout
-            for word in ("Job", "number", "Date", "page 1 of 1"):
+            for word in ("Job:", "Sincerely", "page 1 of 1") if file.endswith("Letter.odt") else ("Job", "number", "Date", "page 1 of 1"):
                 self.assertIn(word, text, file)
 
 
