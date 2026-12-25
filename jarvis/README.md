@@ -1,55 +1,47 @@
-# Jarvis: Shahid's voice assistant on charminar
+# Jarvis
 
-Hold **Caps Lock** (or F9), speak, let go. Jarvis shows what it heard, does
-the thing or answers, and speaks the reply. **Super+J** opens the same
-assistant as a typed chat in its own window (workspace 6).
+A voice and typed assistant for the desktop. Hold **Caps Lock** (or F9), speak, let go. A short line shows
+what Jarvis is doing; the answer appears as a message and is spoken. **Super+J** opens the same assistant as a
+typed chat, **Super+Shift+J** stops everything, **Super+Caps Lock** dictates into any window (Omarchy's own dictation).
 
-Everything runs as Shahid and nothing needs sudo. In normal use Jarvis acts on
-the machine through the `jarvis-do` command, a fixed list of safe actions, and
-Bash is limited to it. It is not the only way, though: in design (FreeCAD) mode
-the model also has the FreeCAD MCP tools, and see Safety below for what that
-means.
+## Commands
 
-## Pieces
+| Command | What it does |
+|---|---|
+| `jarvis-ptt start\|stop\|toggle\|cancel` | the talk key, the bar button (toggle) and Stop (cancel) |
+| `jarvis-ask --text "..."` | a typed question; `--file PATH` asks about a document or picture, `--quiet` does not speak |
+| `jarvis-do help` | everything Jarvis may do here: jobs, drawings, quotes, sums, parts, CRM (read only), messages, the computer |
+| `jarvis-say "..."` | speaks; `--out FILE` writes a sound file |
+| `jarvis-chat`, `jarvis-remote` | the typed chat; the conversation for the phone (`phone.md`) |
+| `jarvis-test` | checks sentences, hearing and voice without a microphone or speaker, and prints how long each took |
 
-| File | What it does |
-|------|--------------|
-| `bin/jarvis-ptt` | Push-to-talk: start/stop the microphone recording, beeps, on-screen "Listening…" and "Thinking…". Bound to Caps Lock (Menu keysym) and F9. |
-| `bin/jarvis-ask` | Transcribes the recording, tries the fast path, otherwise asks Claude. Shows the reply as a notification and speaks it. |
-| `bin/jarvis-intent` | Fast path: "open whatsapp", "volume up", "lock", "what time is it" and the like run instantly without the model. |
-| `bin/jarvis-do` | The action list (apps, CRM read-only queries, reminders, volume, brightness, keyboard language, screenshot, type text, lock, system menu). `jarvis-do help` lists them. |
-| `bin/jarvis-say` | Text to speech. Online neural voices (English, Urdu, Arabic) through edge-tts; local Piper voices (English, Arabic) when offline. |
-| `bin/jarvis-chat` | Opens Claude Code interactively in a `jarvis` window with the same prompt and the same `jarvis-do` hands. |
-| `prompt.md` | Who Jarvis is, how to answer, what it may do. `prompt-voice.md` adds the JSON reply format used in voice mode. |
-| `session-CLAUDE.example.md` | Template for the standing context. `install.sh` copies it to `~/.local/share/jarvis/session/CLAUDE.md` only if that file does not exist yet, and never overwrites it. The real file (who the owner is, territory, how they phrase requests) stays private on the machine and is not in the repo. Every Jarvis session (voice, chat, phone) loads it. |
-| `jarvis-remote`, `jarvis-remote.service` | The standing Remote Control session for the phone app (see `phone.md`). |
-| `voxtype.toml` | Speech recognition settings: Whisper base (multilingual, auto language). |
-| `install.sh` | Puts it all in place: symlinks in ~/.local/bin, Python venv (uv) with piper-tts and edge-tts, voice models, Whisper model, beeps. |
+## How a question is answered
 
-## How a request flows
+1. `voxtype` turns speech into text on this computer, in the language of the keyboard (`lib/jarvis/hear.py`).
+2. Everyday commands match a whole sentence and run at once (`phrases.py`); sums go to `eng`.
+3. The rest goes to Claude (`brain.py`) with `prompt.md` and the action list. One conversation a day, so follow-ups work.
+4. The reply's first line is spoken, all of it is shown. `~/.local/state/jarvis/log.jsonl` keeps what was asked, the
+   answer, the reason of a failure, and the seconds each step took.
 
-1. Caps Lock down: `jarvis-ptt start` records 16 kHz mono from the default microphone to `$XDG_RUNTIME_DIR/jarvis/rec.wav`.
-2. Caps Lock up: `jarvis-ptt stop` ends the recording and runs `jarvis-ask --audio` in the background.
-3. `voxtype transcribe` (Whisper base) turns speech into text. About 1.5x real time on this CPU: a five-second request takes about eight seconds.
-4. `jarvis-intent` handles everyday commands at once. Everything else goes to `claude -p` (Sonnet, Haiku as fallback) with the Jarvis prompt, `jarvis-do` as the only allowed Bash command, Read limited to the Jarvis runtime directory (for screenshots), and web search. One Claude session per day is reused, so follow-up questions keep their context.
-5. The reply is shown as a notification and spoken by `jarvis-say`. Log: `~/.local/state/jarvis/log.jsonl`.
+When Jarvis gets a sentence wrong, add it to `phrases.txt`, run `jarvis-test`, then correct `phrases.py` or the
+corrections in `hear.py`.
 
-Typical timings on charminar: fast path about 7 seconds end to end (mostly transcription), Claude path 15 to 25 seconds.
+## Setting it up
 
-## Keys
+`hydro apply` installs the commands. `jarvis/install.sh` downloads the voices and the speech model once;
+`install.sh --urdu` adds an Urdu voice. Without it, Urdu answers are shown and a sentence in English says so.
+Who the owner is stays private in `~/.local/share/jarvis/session/CLAUDE.md`, made from `session-CLAUDE.example.md`.
 
-| Key | Action |
-|-----|--------|
-| Caps Lock (hold) or F9 (hold) | Talk to Jarvis |
-| Super+J | Jarvis typed chat |
-| Super+Shift+J | Stop Jarvis (cancel recording or speech) |
+## Limits
 
-Caps Lock no longer toggles capitals (`caps:menu` in `hyprland/simple-input.lua`); Shift gives capitals as usual.
+- Claude may run `jarvis-do`, read files Jarvis made or copied for it, and use the web. Claude Code refuses the rest,
+  except a few harmless commands that only read, such as `id`.
+- `jarvis-do` sends, buys, deletes and shuts down nothing, never types into a terminal and only reads the CRM.
+- For design questions Claude also gets the FreeCAD tools. `execute_code` there runs any Python as the user, so that is
+  a matter of trust, not a wall. The phone never has them.
+- Questions, and the files asked about, go to Claude. The online voice, when its service works, gets the spoken sentence.
 
-## Safety
+## Tests
 
-- `jarvis-do` is the whole surface for Bash. Adding an action means adding a case there.
-- In design (FreeCAD) mode the model also has the FreeCAD MCP tools. Its `execute_code` tool runs arbitrary Python as the desktop user, and the ban on the Write and Edit tools does not contain it. This applies to the voice and typed sessions on the laptop; the phone session has no FreeCAD tools (see `phone.md`). The trust boundary is therefore the desktop user account, not the `jarvis-do` list. The prompt tells the model to use `execute_code` only for building and saving parts, but that is an instruction, not a sandbox.
-- Shutting down, restarting and logging out are not actions: Jarvis opens the system menu and Shahid picks.
-- CRM access is read-only over the local HTTP API; the server and `/home/muse` are never touched.
-- No session data leaves the machine except the request to Claude (Shahid's own account) and the text sent to the online voice service.
+`python3 -m unittest discover -s jarvis/tests` uses a home of its own and stand-ins for the desktop, Claude and the
+CRM. It opens no window, makes no sound and needs no internet.

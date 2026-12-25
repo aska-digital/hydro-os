@@ -1,4 +1,5 @@
-# Jarvis speech-to-text settings (used with: voxtype -c this-file transcribe x.wav)
+# How Jarvis turns speech into text (voxtype -c this-file transcribe x.wav).
+# Jarvis passes --language to match the keyboard: guessing it takes five times as long.
 state_file = "disabled"
 
 [hotkey]
@@ -8,19 +9,19 @@ enabled = false
 device = "default"
 sample_rate = 16000
 max_duration_secs = 60
-pause_media = false
 
 [whisper]
-# Multilingual base model: English, Urdu, Arabic. Auto-detects the language.
+# The multilingual model: English, Urdu and Arabic.
 model = "base"
-language = "auto"
+language = "en"
 translate = false
+# Look only at the seconds that were recorded, not always at 30.
+context_window_optimization = true
+
+[vad]
+# Leave out silence, so an empty recording is "nothing heard" and not a made-up sentence.
+enabled = true
+backend = "energy"
 
 [output]
 mode = "clipboard"
-fallback_to_clipboard = true
-
-[output.notification]
-on_recording_start = false
-on_recording_stop = false
-on_transcription = false

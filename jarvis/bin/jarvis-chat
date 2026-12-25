@@ -1,14 +1,20 @@
-#!/bin/bash
-# jarvis-chat — open Jarvis as a typed conversation in its own window
-# (workspace 6, full size). Same brain and same hands as the voice mode.
-set -u
-J="$HOME/.local/share/jarvis"
-mkdir -p "$J/session"
-if hyprctl clients -j 2>/dev/null | jq -e '.[] | select(.class == "jarvis")' >/dev/null; then
-  exec omarchy-launch-or-focus '^jarvis$' 'true'
-fi
-exec setsid -f foot --app-id jarvis --title "Jarvis" -e bash -lc "cd '$J/session' && exec claude --model sonnet --name Jarvis \
-  --append-system-prompt \"\$(cat '$J/prompt.md')\" \
-  --mcp-config '$J/freecad-mcp.json' \
-  --allowedTools 'Bash(jarvis-do:*)' 'Read(//${XDG_RUNTIME_DIR:-/tmp}/jarvis/**)' WebSearch WebFetch mcp__freecad \
-  --disallowedTools Write Edit NotebookEdit Agent Workflow mcp__freecad__execute_code_headless"
+#!/usr/bin/python3 -IS
+"""jarvis-chat: Jarvis as a typed conversation in its own window, with the same rules as the voice.
+With FreeCAD open it can also model parts there. Super+J brings an open chat to the front."""
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib"))
+from jarvis import brain, main, run, start  # noqa: E402
+
+
+def chat(argv):
+    if argv:
+        print(__doc__)
+        return 0 if argv[0] in ("-h", "--help") else 2
+    freecad = run("pgrep", "-ix", "freecad").returncode == 0
+    claude = [brain.command(), "--name", "Jarvis", "--model", "sonnet", "--system-prompt", brain.prompt("prompt.md"), *brain.limits(freecad)]
+    start("uwsm-app", "--", "foot", "--app-id", "jarvis", "--title", "Jarvis", "--working-directory", brain.SESSION, "-e", *claude)
+
+
+sys.exit(main(chat))

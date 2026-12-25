@@ -1,0 +1,67 @@
+#!/usr/bin/python3 -IS
+"""jarvis-test: is Jarvis understanding, and how fast? No microphone, no speaker, nothing on the screen.
+
+  jarvis-test                 the saved sentences, then a few spoken by the voice and heard again
+  jarvis-test RECORDING.wav   what Jarvis makes of a recording
+  --claude                    also ask Claude one small question
+"""
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib"))
+from jarvis import CACHE, PART, Problem, ask, brain, hear, main, phrases, run  # noqa: E402
+
+SPOKEN = [("What time is it?", "time"), ("What is five thousand PSI in megapascals?", "sum"),
+          ("Remind me in twenty minutes to check the primer.", "reminder"), ("How many plies does this beam need?", "claude")]
+
+
+def meaning(text):
+    """The action a sentence leads to, without doing it."""
+    if action := phrases.match(text):
+        return " ".join(action)
+    return "sum" if ask.calculate(text) else "claude"
+
+
+def timed(function, *argv):
+    since = time.monotonic()
+    return function(*argv), time.monotonic() - since
+
+
+def test(argv):
+    if any(a.startswith("-") and a != "--claude" for a in argv):
+        print(__doc__)
+        return 0 if argv[0] in ("-h", "--help") else 2
+    recordings, wrong = [a for a in argv if a != "--claude"], 0
+    for path in recordings:
+        if not hear.seconds(path)[0]:
+            raise Problem(f"{path} is not a sound file I can read. It must be a WAV recording.")
+        (heard, text), took = timed(hear.transcribe, path)
+        print(f"{took:5.2f} s  {text or '(nothing heard)'}  ->  {meaning(text) if text else 'nothing'}" + (f"   (heard as: {heard})" if heard != text else ""))
+    if not recordings:
+        with open(os.path.join(PART, "phrases.txt"), encoding="utf-8") as file:
+            cases = [line.strip().split(" => ") for line in file if " => " in line and not line.startswith("#")]
+        found, took = timed(lambda: [meaning(sentence) for sentence, _ in cases])
+        bad = [(s, want, got) for (s, want), got in zip(cases, found) if want != got]
+        for sentence, want, got in bad:
+            print(f"WRONG   {sentence}: {got}, not {want}")
+        print(f"{'ok' if not bad else 'WRONG':6}  {len(cases) - len(bad)} of {len(cases)} saved sentences, {took:.2f} s")
+        wrong += len(bad)
+        for number, (sentence, want) in enumerate(SPOKEN):
+            path = os.path.join(CACHE, f"test-{number}.wav")
+            made, voice = timed(run, "jarvis-say", "--out", path, sentence)
+            if made.returncode:
+                raise Problem(made.stderr or "The voice did not work.")
+            (_, text), took = timed(hear.transcribe, path)
+            os.unlink(path)
+            good = (meaning(text) if text else "nothing").split()[0] == want
+            print(f"{'ok' if good else 'WRONG':6}  speak {voice:.2f} s, understand {took:.2f} s: {text}")
+            wrong += not good
+    if "--claude" in argv:
+        answer, took = timed(brain.ask, "This is a test. Answer with the word ready.")
+        print(f"ok      Claude {took:.2f} s: {answer}")
+        brain.finish()
+    return 1 if wrong else 0
+
+
+sys.exit(main(test))

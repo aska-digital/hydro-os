@@ -1,0 +1,146 @@
+# What Jarvis must make of these sentences: the action it takes at once, "sum" for the
+# calculator, or "claude" for everything that needs thinking. jarvis-test and the tests read this.
+# When Jarvis gets a sentence wrong, add it here first, then correct lib/jarvis/phrases.py.
+
+# Apps
+open whatsapp => open whatsapp
+can you open whatsapp => open whatsapp
+Hey Jarvis, could you please open WhatsApp for me? => open whatsapp
+whatsapp => open whatsapp
+open the crm => open crm
+open crm please => open crm
+open my email => open email
+jarvis open gmail => open gmail
+open google drive please => open google drive
+open freecad => open freecad
+open quote builder => open quote builder
+open calculator => open calculator
+show me my files => open files
+open the garage quote => claude
+open the door schedule => claude
+open a new bank account => claude
+
+# Words that also belong to his work
+i shut down the project last week, summarise it => claude
+how do i log out of gmail => claude
+what is the reboot procedure for the pump => claude
+what volume of concrete is in a 10 by 10 by 1 slab => sum
+is the volume of concrete more than ten yards => claude
+increase the volume of the beam model by ten percent => claude
+screen shot of the crack => claude
+is the display shelf more than 6 feet => claude
+show me the english spec for this laminate => claude
+switch to the arabic translation of this quote => claude
+translate this language to urdu => claude
+type in english dear sam thank you => claude
+write to sam and say the sound barrier needs less fiber => claude
+sign out sheet for the site => claude
+close the gap in the drawing => claude
+what time is it in karachi => claude
+lock the bolt pattern to 6 inches => claude
+turn the plate down by 10 percent => claude
+how much does a battery room slab need => claude
+stop the crack from spreading => claude
+note the difference between these two codes => claude
+restart the numbering on the drawings => claude
+
+# Sound, screen and keyboard
+turn the sound off => volume mute
+no more sound => volume mute
+mute => volume mute
+unmute => volume unmute
+turn the sound back on => volume unmute
+how loud is the volume => volume
+volume 50 => volume 50
+set the volume to 30 => volume 30
+Set the volume to 30%. => volume 30
+turn it up => claude
+turn up the volume => volume up
+make it louder => volume up
+louder please => volume up
+a bit quieter => claude
+turn the volume down by twenty => volume -20
+raise the volume by 10 percent => volume +10
+make the screen lower => brightness down
+make the screen brighter => brightness up
+dim the screen => brightness down
+the screen is too bright => brightness down
+it's too dark => brightness up
+brightness 70 => brightness 70
+night light on => nightlight on
+turn off the night light => nightlight off
+do not disturb => dnd on
+turn on notifications => dnd off
+urdu => keyboard urdu
+English => keyboard english
+type in urdu => keyboard urdu
+switch to Arabic => keyboard arabic
+
+# This computer
+take a screenshot => save-screenshot
+screenshot => save-screenshot
+lock => lock
+lock the screen => lock
+close this window => close-window
+turn off the computer => system-menu
+shut down => system-menu
+restart the computer => system-menu
+battery => battery
+how much battery is left => battery
+What time is it? => time
+what's the date => time
+what's the weather like today? => weather
+go to screen 3 => workspace 3
+is my computer okay => health
+what can you do => examples
+help => examples
+show me the keys => show-keys
+never mind => nothing
+Thank you, Jarvis. => nothing
+
+# Work
+Who do I need to call today? => crm-followups
+show my follow-ups => crm-followups
+show my jobs => job-list
+which job is open => job-current
+open the Smith Street job => job-open Smith Street
+open job O'Brien's garage => job-open O'Brien's garage
+start a new job called Smith Street garage => job-new Smith Street garage
+Make a note that the soffit is spalled at grid B4, north side. => note the soffit is spalled at grid B4, north side
+note: call the fabricator => note call the fabricator
+show me sheet S-201 => drawing-open S-201
+open drawing s 201 => drawing-open S-201
+google carbon fiber anchors => search carbon fiber anchors
+Remind me in 20 minutes to check the primer. => reminder 20 check the primer
+remind me to call Sam in an hour => reminder 60 call Sam
+remind me in half an hour to eat => reminder 30 eat
+remind me at 4:30 pm to send the quote => reminder 4:30pm send the quote
+set a timer for ten minutes => reminder 10 Time is up
+remind me about the Smith job => claude
+remind me what we said to Sam => claude
+
+# Sums
+convert 5000 psi to mpa => sum
+what is 24 feet 6 inches in meters => sum
+12 ft 6 in x 3 => sum
+What is 5,000 psi in megapascals? => sum
+what is 15 percent of 2400 => sum
+how many plies do I need for 40 kips => claude
+what did we quote in 2024 => claude
+
+# Urdu and Arabic
+واٹس ایپ کھولو => open whatsapp
+جی میل کھولیں => open gmail
+آواز بڑھاؤ => volume up
+ذرا آواز کم کریں => volume down
+آواز بند کرو => volume mute
+وقت کیا ہوا ہے؟ => time
+کتنے بجے ہیں => time
+بیٹری کتنی ہے => battery
+اسکرین لاک کرو => lock
+روشنی کم کرو => brightness down
+انگریزی => keyboard en
+شکریہ => nothing
+اس کنکریٹ کی آواز کیسی ہے => claude
+افتح الواتساب => open whatsapp
+كم الساعة الآن؟ => time

@@ -1,39 +1,25 @@
-# Controlling charminar from Shahid's phone
+# Jarvis from the phone
 
-The Claude app on the phone can drive a Claude Code session on charminar
-through **Remote Control**: the session runs here, with the Jarvis prompt and
-the `jarvis-do` actions, and appears in the app's Code tab. Whatever he types
-or dictates in the app runs on this machine.
+The Claude app on the phone can use this computer through **Remote Control**. A Claude Code
+session runs here all the time, with the same instructions and the same limits as the voice.
+It shows up in the app's Code tab under the name of the computer, and what is typed or
+dictated there happens here.
 
-## Status (2026-10-11, 5:55 PM)
+## Setting it up
 
-Remote Control is **on**. Ahraz enabled it in the admin console; charminar was
-then enrolled as a trusted device for the account (an email confirms it).
-`jarvis-remote.service` is enabled and active; the session shows in the Claude
-app's Code tab as "charminar" and answered a test question as Jarvis.
+1. Remote Control must be allowed for the Claude account (an administrator does this once for a team).
+2. `hydro apply` installs and starts `jarvis-remote.service`.
+3. Run `jarvis-remote attach` once. Accept the folder if it asks, and type `/login` if it is signed out. Leave with Ctrl+B, then D.
 
-Note: `claude remote-control` (the subcommand) still reports the policy as
-disabled; the `--remote-control` flag on an interactive session is what works.
+## Looking after it
 
-## The standing session
+    systemctl --user status jarvis-remote       is it running
+    systemctl --user restart jarvis-remote      after changing prompt.md or the private notes; starts a new conversation
+    jarvis-remote attach                        see it, or sign in again
 
-    systemctl --user status jarvis-remote.service
-    systemctl --user restart jarvis-remote.service   # after changing prompt.md or the session CLAUDE.md
+`hydro check` says so when it has stopped or needs signing in.
 
-`jarvis-remote.service` (in this directory) keeps a tmux session named
-`jarvis` running `claude --remote-control charminar` in `~/.local/share/jarvis/session`
-with the Jarvis prompt and the same tool limits as the voice mode. It restarts
-if it stops. The session then shows up in the Claude app as "charminar".
+## What it cannot do
 
-Check: `tmux attach -t jarvis` on charminar shows the live session; detach with
-Ctrl-b d.
-
-## Until then
-
-The phone can still reach charminar over Tailscale (same account), for
-example with a terminal app and `ssh shahid@charminar`, then `jarvis-chat`.
-That is a developer path, not something for Shahid.
-
-## Design work
-
-FreeCAD design ("Making things") works only at the desk. The phone session (jarvis-remote) does not have the FreeCAD tools; if he asks from the phone, say it can be done when he is at charminar.
+It has no FreeCAD tools, so free modelling is for the desk. The ready-made parts (`cad-make`) work from the phone.
+It cannot do anything while the computer sleeps or is off.
