@@ -1,52 +1,69 @@
 #!/bin/bash
-# jarvis-ptt start|stop|toggle|cancel — push-to-talk control for Jarvis.
-# Hold the talk key: "start" on press, "stop" on release. "toggle" is for a
-# menu click: first click starts, second click stops.
-set -u
-J="$HOME/.local/share/jarvis"
-RUN="${XDG_RUNTIME_DIR:-/tmp}/jarvis"
-mkdir -p "$RUN"
-PID="$RUN/rec.pid"
-WAV="$RUN/rec.wav"
+# jarvis-ptt start | stop | toggle | cancel: the talk key.
+# Hold it: "start" when it goes down, "stop" when it comes up. The microphone button
+# on the bar uses "toggle". "cancel" ends whatever Jarvis is doing, at once.
+run=${XDG_RUNTIME_DIR:-$HOME/.cache/hydro}/jarvis
+sounds=$HOME/.local/share/jarvis/sounds
+longest=${JARVIS_LONGEST:-60} # seconds; then it answers what it has
+mkdir -p -m 700 "$run"
 
-osd() { omarchy-osd -i "$1" -m "$2" -d "${3:-1500}" >/dev/null 2>&1 & }
-beep() { [ -f "$J/sounds/$1.wav" ] && pw-play "$J/sounds/$1.wav" >/dev/null 2>&1 & }
+osd() { omarchy-osd -i "$1" -m "$2" -d "${3:-1500}" >/dev/null 2>&1; }
+beep() { [[ -f $sounds/$1.wav ]] && pw-play "$sounds/$1.wav" >/dev/null 2>&1 & }
+recording() { local pid _; read -r pid _ 2>/dev/null <"$run/rec.pid" && kill -0 "$pid" 2>/dev/null; }
 
-recording() { [ -f "$PID" ] && kill -0 "$(cat "$PID")" 2>/dev/null; }
+# A held lock file names the process group that holds it.
+end() {
+  [[ -s $1 ]] || return
+  local try
+  for try in TERM . . . . . . . . . KILL; do
+    flock -n "$1" true && return
+    [[ $try == . ]] || kill -"$try" -- "-$(<"$1")" 2>/dev/null
+    sleep 0.1
+  done
+}
 
 start() {
-  recording && exit 0
-  # Stop any reply still being spoken, so it is not recorded.
-  pkill -f "/jarvis/say-" 2>/dev/null
-  rm -f "$WAV"
+  recording && return
+  end "$run/say.lock" # it must not record its own voice
+  rm -f "$run"/rec-*.wav
+  local wav=$run/rec-$EPOCHREALTIME.wav
+  {
+    timeout -s INT "$longest" pw-record --rate 16000 --channels 1 --format s16 "$wav" &
+    echo "$! $wav" >"$run/rec.pid"
+    wait $!
+    [[ $? != 124 ]] || "$0" stop
+  } >/dev/null 2>&1 &
   beep start
-  osd "󰍬" "Listening…" 60000
-  pw-record --rate 16000 --channels 1 --format s16 "$WAV" >/dev/null 2>&1 &
-  echo $! > "$PID"
+  osd 󰍬 "Listening…" $((longest * 1000))
+  case $(jarvis-do keyboard 2>/dev/null) in # it listens for the language of the keyboard
+    *Urdu*) recording && osd 󰍬 "Listening in Urdu…" $((longest * 1000)) ;;
+    *Arabic*) recording && osd 󰍬 "Listening in Arabic…" $((longest * 1000)) ;;
+  esac
 }
 
 stop() {
-  recording || { rm -f "$PID"; exit 0; }
-  pid=$(cat "$PID"); rm -f "$PID"
+  local pid wav i
+  for i in {1..20}; do [[ -s $run/rec.pid ]] && break; sleep 0.05; done # after a quick tap, "start" may still be busy
+  read -r pid wav 2>/dev/null <"$run/rec.pid" || return 0
+  rm -f "$run/rec.pid"
   kill -INT "$pid" 2>/dev/null
-  for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
-  kill "$pid" 2>/dev/null
+  for i in {1..20}; do kill -0 "$pid" 2>/dev/null || break; sleep 0.05; done
   beep stop
-  osd "󰭻" "Thinking…" 6000
-  setsid -f jarvis-ask --audio "$WAV" >/dev/null 2>&1
+  setsid -f jarvis-ask --audio "$wav" >/dev/null 2>&1
 }
 
 cancel() {
-  recording && kill "$(cat "$PID")" 2>/dev/null
-  rm -f "$PID" "$WAV"
-  pkill -f "/jarvis/say-" 2>/dev/null
-  osd "󰍭" "Cancelled" 1200
+  local pid wav
+  read -r pid wav 2>/dev/null <"$run/rec.pid" && kill "$pid" 2>/dev/null
+  rm -f "$run"/rec.pid "$run"/rec-*.wav
+  end "$run/ask.lock"
+  end "$run/say.lock"
+  osd 󰍭 "Stopped"
 }
 
-case "${1:-toggle}" in
-  start) start ;;
-  stop) stop ;;
-  cancel) cancel ;;
+case ${1:-} in
+  start | stop | cancel) "$1" ;;
   toggle) if recording; then stop; else start; fi ;;
-  *) echo "usage: jarvis-ptt start|stop|toggle|cancel" >&2; exit 1 ;;
+  -h | --help) sed -n '2,4s/^# //p' "$0" ;;
+  *) echo "Use: jarvis-ptt start | stop | toggle | cancel" >&2; exit 2 ;;
 esac

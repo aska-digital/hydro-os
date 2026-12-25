@@ -1,0 +1,93 @@
+{
+  "title": "What do you want to do?",
+  "rows": {
+    "apps.hydro-jarvis": {"parent": "home", "icon": "󰭻", "label": "Ask Jarvis", "action": "hydro-ui ask",
+      "words": "question assistant ai claude chat answer explain write draft chatgpt translate translation aci code"},
+
+    "home.jobs": {"icon": "󰃖", "label": "Jobs", "words": "project work"},
+    "home.jobs.open": {"icon": "󰝰", "label": "Open a job", "action": "hydro-ui job-open", "words": "project folder switch recent jobs"},
+    "home.jobs.new": {"icon": "󰐕", "label": "New job", "action": "hydro-ui job-new", "words": "project start create add"},
+    "home.jobs.note": {"icon": "󰎜", "label": "Add a note", "action": "hydro-ui note", "words": "notes write remember log diary job daily site text notepad"},
+    "home.jobs.photos": {"icon": "󰻛", "label": "Add photos", "action": "hydro-ui photos", "words": "pictures images phone camera import site job iphone take picture"},
+
+    "home.jobs.letter": {"icon": "󰏫", "label": "New letter or form", "action": "hydro-ui letter",
+      "words": "template rfi submittal transmittal report calculation cover site visit write document"},
+
+    "home.find": {"icon": "󰍉", "label": "Find a file", "action": "hydro-ui find",
+      "words": "search document pdf folder lost where look recent files"},
+    "apps.hydro-calculator": {"parent": "home", "icon": "󰃬", "label": "Calculator", "action": "hydro-ui calc",
+      "words": "sum math add convert units feet inches metric mpa psi rebar bar steel shape concrete dewpoint calculate calculater calulator meters mm unit area beam column load strength wrap epoxy resin"},
+
+    "home.drawings": {"icon": "󰠡", "label": "Drawings", "words": "plans blueprint sheets drwing"},
+    "home.drawings.find": {"icon": "󰱼", "label": "Find a sheet", "action": "hydro-ui drawing", "words": "drawing plan detail schedule search page section"},
+    "apps.hydro-drawings": {"parent": "home.drawings", "icon": "󰠡", "label": "Open drawings", "action": "hydro open drawings", "words": "plans blueprint sheets pdf measure scale ruler area"},
+
+    "apps.hydro-quotes": {"parent": "home", "icon": "󰈙", "label": "Quotes", "action": "hydro open quotes",
+      "words": "quote price estimate takeoff bid cost frp carbon qoute quotation proposal invoic estimator fiber fibre new", "description": "invoice"},
+
+    "home.messages": {"icon": "󰍩", "label": "Messages and mail", "words": "chat talk open"},
+    "apps.WhatsApp": {"parent": "home.messages", "icon": "󰖣", "label": "WhatsApp", "action": "hydro open whatsapp", "words": "message chat text call whatsap watsapp what's send sms"},
+    "apps.Gmail": {"parent": "home.messages", "icon": "󰊫", "label": "Gmail", "action": "hydro open gmail", "words": "email e-mail mail inbox letter send outlook file attachment"},
+    "apps.Google Meet": {"parent": "home.messages", "icon": "󰕧", "label": "Google Meet", "action": "hydro open meet", "words": "video call meeting"},
+    "apps.Microsoft Teams": {"parent": "home.messages", "icon": "󰊻", "label": "Microsoft Teams", "action": "hydro open teams", "words": "video call meeting"},
+
+    "home.messages.calendar": {"icon": "󰃭", "label": "Calendar", "action": "omarchy-launch-browser https://calendar.google.com", "words": "appointment schedule date google"},
+
+    "home.tools": {"icon": "󱁤", "label": "Tools", "words": "more"},
+    "apps.hydro-site": {"parent": "home.tools", "icon": "󰍒", "label": "Site check", "action": "hydro-ui site",
+      "words": "address location map flood zone seismic earthquake rain soil elevation wind weather load report maps"},
+    "home.tools.text": {"icon": "󱄽", "label": "Copy text from the screen", "action": "hydro-ui text", "words": "ocr read scan picture words scanner"},
+    "home.tools.arabic": {"icon": "󱄽", "label": "Copy Urdu or Arabic from the screen", "action": "hydro-ui text ara+urd+eng", "words": "ocr read scan picture text",
+      "when": "[[ -e /usr/share/tessdata/ara.traineddata && -e /usr/share/tessdata/urd.traineddata ]]"},
+    "home.tools.markup": {"icon": "󱇣", "label": "Screenshot and mark up", "action": "hydro-ui markup", "words": "snip capture annotate arrow draw circle picture snapshot screen shot snipping tool"},
+    "apps.signed": {"parent": "home.tools", "icon": "󰏪", "label": "Sign or fill in a PDF", "action": "uwsm-app -- signed open", "words": "signature sign form document contract letter date"},
+    "home.tools.dictate": {"icon": "󰍬", "label": "Dictate", "action": "hydro-ui dictate", "words": "dictation speak voice type microphone talk"},
+    "home.tools.reminder": {"icon": "󰀠", "label": "Set a reminder", "action": "hydro-ui reminder", "words": "remind alarm timer alert later to-do todo task"},
+    "home.tools.reminders": {"icon": "󰂚", "label": "See my reminders", "action": "omarchy-reminder show", "words": "alarm timer upcoming"},
+
+    "home.apps": {"icon": "󰀻", "label": "Apps", "words": "programs open start"},
+    "apps.rhino-crm": {"parent": "home.apps", "icon": "󰡉", "label": "Rhino CRM", "action": "hydro open crm", "words": "customers clients contacts leads sales"},
+    "apps.Google Drive": {"parent": "home.apps", "icon": "󰊶", "label": "Google Drive", "action": "hydro open drive", "words": "cloud share docs sheets files"},
+    "apps.org.freecad.FreeCAD": {"parent": "home.apps", "icon": "󰆧", "label": "CAD", "action": "hydro open cad", "words": "freecad 3d model part design dxf step autocad dwg drawing"},
+    "home.apps.browser": {"icon": "󰖟", "label": "Web browser", "action": "hydro open browser", "words": "internet chromium chrome google website youtube music"},
+    "home.apps.files": {"icon": "󰉋", "label": "Files", "action": "omarchy-launch-nautilus", "words": "folders documents downloads usb disk explorer my flash drive trash recycle bin deleted delete desktop"},
+    "home.apps.all": {"icon": "󰀻", "label": "All apps", "action": "omarchy-shell omarchy.dock apps", "words": "applications programs list everything"},
+
+    "home.settings": {"icon": "󰒓", "label": "Settings and help", "words": "options control panel open"},
+    "home.settings.wifi": {"icon": "󰖩", "label": "Wi-Fi", "action": "omarchy-shell omarchy.network open", "words": "wifi internet network connect wireless hotspot password"},
+    "home.settings.bluetooth": {"icon": "󰂯", "label": "Bluetooth", "action": "omarchy-shell omarchy.bluetooth open", "words": "headphones headset earbuds mouse keyboard pair connect"},
+    "home.settings.sound": {"icon": "󰕾", "label": "Sound", "action": "omarchy-shell omarchy.audio open", "words": "volume audio speaker headphones microphone louder quieter mute"},
+    "home.settings.screen": {"icon": "󰍹", "label": "Screen", "words": "monitor display"},
+    "home.settings.screen.brighter": {"icon": "󰃠", "label": "Brighter", "action": "omarchy-brightness-display +10%", "words": "brightness light"},
+    "home.settings.screen.darker": {"icon": "󰃞", "label": "Darker", "action": "omarchy-brightness-display 10%-", "words": "brightness dim"},
+    "home.settings.screen.bigger": {"icon": "󰁌", "label": "Make everything bigger", "action": "omarchy-hyprland-monitor-scaling up",
+      "words": "text font size letters zoom enlarge large"},
+    "home.settings.screen.smaller": {"icon": "󰁄", "label": "Make everything smaller", "action": "omarchy-hyprland-monitor-scaling down",
+      "words": "text font size letters zoom"},
+    "home.settings.screen.mirror": {"icon": "󰍺", "label": "Same picture on the second screen, on or off", "action": "omarchy-hyprland-monitor-internal-mirror toggle",
+      "words": "projector mirror tv hdmi presentation monitor"},
+    "home.settings.battery": {"icon": "󰁹", "label": "Battery", "action": "omarchy-shell omarchy.power open", "words": "power charge saver"},
+    "home.settings.night": {"icon": "󰖔", "label": "Night light on or off", "action": "omarchy-toggle-nightlight", "words": "warm yellow screen eyes blue"},
+    "home.settings.quiet": {"icon": "󰂛", "label": "Pop-up messages on or off", "action": "omarchy-toggle-notification-silencing", "words": "notifications silence do not disturb quiet popup"},
+    "home.settings.awake": {"icon": "󰅶", "label": "Keep the screen on", "action": "omarchy-toggle-idle", "words": "stay awake sleep presentation meeting"},
+    "home.settings.language": {"icon": "󰗊", "label": "Language of this computer", "title": "Whole computer. Keyboard only: both Alt keys", "provider": "languages",
+      "words": "urdu arabic english keyboard اردو العربية"},
+    "home.settings.keys": {"icon": "󰌌", "label": "Show the keys", "action": "omarchy-menu-keybindings", "words": "keyboard shortcuts help hotkeys"},
+    "home.settings.health": {"icon": "󰗶", "label": "Is my computer OK?", "action": "hydro-ui health", "words": "check slow problem broken fix help memory disk backup virus frozen crash printer"},
+    "home.settings.update": {"icon": "󰚰", "label": "Update this computer", "action": "omarchy-launch-floating-terminal-with-presentation omarchy-update",
+      "words": "upgrade new version"},
+    "about": {"parent": "home.settings", "label": "About this computer", "words": "version system info"},
+
+    "home.lock": {"icon": "󰐥", "label": "Lock or shut down", "target": "system", "words": "power off turn off restart reboot sleep log out exit quit"},
+
+    "apps": {"hidden": true},
+    "system": {"hidden": true},
+    "system.screensaver": {},
+    "system.lock": {"words": "away leave"},
+    "system.suspend": {"label": "Sleep", "words": "suspend"},
+    "system.hibernate": {},
+    "system.logout": {"label": "Log out", "words": "logout sign out"},
+    "system.reboot": {"label": "Restart", "words": "reboot"},
+    "system.shutdown": {"label": "Shut down", "words": "shutdown power off turn off"}
+  }
+}

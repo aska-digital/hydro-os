@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=Rhino CRM
-Comment=Shahid's sales CRM — leads, pipeline, follow-ups
+Comment=Sales CRM: leads, pipeline, follow-ups
 Exec=/home/muse/crm-os/crm.sh
 Icon=/home/muse/crm-os/icon.svg
 Terminal=false

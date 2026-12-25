@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Site check
+Comment=Flood, earthquake, rain and soil data for an address
+Exec=hydro-ui site
+Icon=org.gnome.Maps
+Terminal=false
+Keywords=address;location;map;flood;seismic;soil;weather;elevation;
+Categories=Office;

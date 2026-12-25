@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Jarvis
+Comment=Ask the assistant
+Exec=hydro-ui ask
+Icon=org.gnome.SoundRecorder
+Terminal=false
+Keywords=ask;assistant;ai;claude;question;voice;
+Categories=Utility;

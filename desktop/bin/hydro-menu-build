@@ -1,0 +1,84 @@
+#!/usr/bin/python3 -I
+"""Print ~/.config/omarchy/extensions/omarchy-menu.jsonc.
+
+The result is our Home rows (home.json) plus a blank override for every row of
+Omarchy's own menu that home.json does not name. A blank row has no action and
+no children, so the shell neither lists it nor finds it by typing. ("when":
+"false" on a parent would leave its children searchable.)
+
+Normally Home is the root menu itself, so there is nowhere else to go back to.
+In advanced mode Home is a menu of its own and Omarchy's rows are untouched.
+Run it again after an Omarchy update, so that new rows are blanked too.
+"""
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+STATE = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+OMARCHY = os.environ.get("OMARCHY_PATH") or "/usr/share/omarchy"
+# Every word typed must fit the row, so these fit them all: "feet to meters", "open a quote".
+SMALL_WORDS = "a an and for from how i me my of please the to"
+
+
+def read_jsonc(path):
+    """Whole-line comments and trailing commas only: what the shell accepts."""
+    with open(path, encoding="utf-8") as f:
+        text = re.sub(r"^\s*//[^\n]*(\n|$)", "", f.read(), flags=re.M)
+    return json.loads(re.sub(r",(\s*[}\]])", r"\1", text))
+
+
+def build(home, stock, advanced):
+    top = "home" if advanced else "root"
+    menu = {top: {"label": "Home", "title": home["title"], "icon": "󰋜"}}
+    if advanced:
+        menu["home"]["parent"] = "root"
+    else:
+        menu["root"]["aliases"] = ["home"]
+
+    for row_id, ours in home["rows"].items():
+        if row_id in stock:
+            row = {**stock[row_id], **ours}
+        elif "label" in ours:
+            row = dict(ours)
+        else:
+            print(f"hydro-menu-build: Omarchy no longer has the row {row_id}", file=sys.stderr)
+            continue
+        # Searched by whole words, never shown. Only what does something can be opened: "open job" is not the Jobs list.
+        row["description"] = " ".join(filter(None, [row.get("description"), SMALL_WORDS, "action" in row and "open"]))
+        row["searchTerms"] = [*row.get("searchTerms", []), *row.pop("words", "").split()]
+        if row.pop("hidden", False):
+            # Kept for its children (all apps, lock and so on), reached from a row of ours.
+            row.update(when="false", parent="home" if advanced else "")
+        parent = row.get("parent", row_id.rpartition(".")[0])
+        if parent == "home":
+            row["parent"] = top
+        menu[row_id] = row
+
+    if not advanced:
+        menu.update({row_id: {} for row_id in stock if row_id not in menu})
+    return menu
+
+
+def main():
+    if len(sys.argv) > 1:
+        print(__doc__)
+        return 0 if sys.argv[1] in ("-h", "--help") else 2
+    try:
+        home = read_jsonc(os.path.join(HERE, "../home.json"))
+        stock = read_jsonc(os.path.join(OMARCHY, "default/omarchy/omarchy-menu.jsonc"))
+        stock = stock.get("items", stock)
+    except (OSError, ValueError) as error:
+        print(f"The menu could not be built: {error}", file=sys.stderr)
+        return 1
+    menu = build(home, stock, os.path.exists(os.path.join(STATE, "hydro/advanced")))
+    print("// Made by hydro-menu-build from desktop/home.json. Changes here are replaced.")
+    print("{")
+    print(",\n".join(f"  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in menu.items()))
+    print("}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

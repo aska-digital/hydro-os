@@ -1,20 +1,28 @@
-#!/bin/bash
-# jarvis-remote start|stop|attach — a standing Claude Code session with Remote
-# Control, so the Claude app on Shahid's phone can drive this machine.
-# Needs Remote Control enabled for the account (see phone.md).
-set -u
-J="$HOME/.local/share/jarvis"
-RUN="${XDG_RUNTIME_DIR:-/tmp}/jarvis"
-mkdir -p "$J/session" "$RUN"
-case "${1:-start}" in
-  start)
-    tmux has-session -t jarvis 2>/dev/null && exit 0
-    cd "$J/session" || exit 1
-    exec tmux new-session -d -s jarvis "exec claude --remote-control charminar --model sonnet --name Jarvis \
-      --append-system-prompt \"\$(cat '$J/prompt.md')\" \
-      --allowedTools 'Bash(jarvis-do:*)' 'Read(//$RUN/**)' WebSearch WebFetch \
-      --disallowedTools Write Edit NotebookEdit Agent Workflow" ;;
-  stop) tmux kill-session -t jarvis 2>/dev/null ;;
-  attach) exec tmux attach -t jarvis ;;
-  *) echo "usage: jarvis-remote start|stop|attach" >&2; exit 1 ;;
-esac
+#!/usr/bin/python3 -IS
+"""jarvis-remote start | stop | attach: the conversation that the Claude app on the phone uses.
+jarvis-remote.service keeps it running; phone.md explains it."""
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib"))
+from jarvis import Problem, brain, main, run  # noqa: E402
+
+
+def remote(argv):
+    if argv == ["start"]:
+        if run("tmux", "has-session", "-t", "=jarvis").returncode == 0:
+            return 0
+        started = run("tmux", "new-session", "-d", "-s", "jarvis", "-c", brain.SESSION, brain.command(), "--remote-control", os.uname().nodename,
+                      "--name", "Jarvis", "--model", "sonnet", "--system-prompt", brain.prompt("prompt.md"), *brain.limits())
+        if started.returncode:
+            raise Problem(f"The phone conversation did not start: {started.stderr}")
+    elif argv == ["stop"]:
+        run("tmux", "kill-session", "-t", "=jarvis")
+    elif argv == ["attach"]:
+        os.execvp("tmux", ["tmux", "attach", "-t", "=jarvis"])
+    else:
+        print(__doc__)
+        return 0 if argv in (["-h"], ["--help"]) else 2
+
+
+sys.exit(main(remote))

@@ -1,0 +1,20 @@
+#!/usr/bin/python3
+# Answers the desktop's menu from $STUB/answers (one JSON value a line; null
+# closes the menu), the way the shell does it, and notes what was asked.
+import json, os, sys
+stub = os.environ["STUB"]
+request = json.loads(sys.argv[4])
+with open(stub + "/answers") as f:
+    answers = f.read().splitlines()
+answer = json.loads(answers[0]) if answers else None
+with open(stub + "/answers", "w") as f:
+    f.write("\n".join(answers[1:]))
+options = [o.split("\t", 1)[1] if "\t" in o else o for o in request.get("options", [])]
+with open(stub + "/log", "a") as f:
+    f.write(json.dumps({"asked": request["prompt"], "options": options, "answer": answer}, ensure_ascii=False) + "\n")
+if answer is not None:
+    if request["mode"] == "select":
+        answer = next(o for o in options if answer in o)
+    with open(request["selectionFile"], "w") as f:
+        f.write(answer)
+open(request["doneFile"], "w").close()

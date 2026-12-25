@@ -1,0 +1,48 @@
+#!/bin/bash
+# hydro: keeps this desktop installed and healthy. "hydro --help" lists the commands.
+# "open" runs on almost every key press, so it lives here in bash. The rest is lib/hydro.py.
+self=$(readlink -f "$0"); root=${self%/*/*}
+[[ ${1:-} == open && ${2:-} != -* ]] || exec /usr/bin/python3 -I "$root/lib/hydro.py" "$@"
+
+fail() { # headline, detail: say it in the terminal, or on screen when a key or the menu asked
+  echo "$1 ${2:-}" >&2
+  [[ -t 2 ]] || omarchy-notification-send -u normal -g "${icon:-󰋼}" "$1" "${2:-}" >/dev/null 2>&1
+  exit "${code:-1}"
+}
+
+shift; want=${*,,}
+apps=$root/apps.json
+{ read -r id; read -r name; read -r icon; read -r window; mapfile -t command; } < <(
+  hyprctl clients -j 2>/dev/null | jq -nr --arg want "$want" --slurpfile table "$apps" '
+    (try input catch []) as $windows
+    | first($table[0].apps[] | select([.id, .name, .keywords[]] | map(ascii_downcase) | index($want))) as $app
+    | $app.id, $app.name, $app.icon,
+      ([$windows[]? | select(.class | test($app.class))] | min_by(.focusHistoryID).address // "none"),
+      $app.command[]')
+
+if [[ -z $id ]]; then
+  code=2 fail "There is no app called \"$want\"." "Choose from: $(jq -r '[.apps[].id] | join(", ")' "$apps")."
+fi
+
+# A command given by full path is the owner's own starter, which finds its window by itself.
+if [[ $window != none && ${command[0]} != /* ]]; then
+  [[ $(hyprctl dispatch "hl.dsp.focus({ window = \"address:$window\" })") == ok ]] && exit 0
+fi
+
+program=${command[0]}; [[ $program == uwsm-app ]] && program=${command[2]}
+command -v "$program" >/dev/null || fail "$name is not installed on this computer." "Ask whoever looks after this laptop to add it."
+
+# A slow start invites a second press. Ignore it instead of opening two windows.
+run=${XDG_RUNTIME_DIR:-$HOME/.cache}/hydro; mkdir -p "$run"
+stamp=$run/opening-$id
+[[ -e $stamp ]] && (( EPOCHSECONDS - $(stat -c %Y "$stamp") < 6 )) && exit 0
+: > "$stamp"
+
+case ${command[0]} in
+  uwsm-app | omarchy-launch-* | /*) setsid -f "${command[@]}" >/dev/null 2>&1 </dev/null ;;
+  *) # Our own tools finish once the window is up, or explain in one line why not.
+    setsid "${command[@]}" >/dev/null 2>"$stamp" </dev/null &
+    for ((i = 0; i < 100; i++)); do kill -0 $! 2>/dev/null || break; sleep 0.2; done
+    kill -0 $! 2>/dev/null || wait $! || { problem=$(tail -n 1 "$stamp"); rm -f "$stamp"; fail "$name did not open." "$problem"; } ;;
+esac
+exit 0

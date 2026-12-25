@@ -1,0 +1,17 @@
+#!/usr/bin/python3 -I
+"""Print apps.json as the Lua table that hypr/keys.lua and hypr/windows.lua read."""
+import json, pathlib
+
+def quote(text):
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+print("-- Made from apps.json by hydro apply. Do not edit: change apps.json instead.\nreturn {")
+for app in json.loads((pathlib.Path(__file__).resolve().parent.parent / "apps.json").read_text())["apps"]:
+    # A command given by full path is the owner's own starter: it finds its window by itself
+    # and starts at login, so it must not pull the person to its screen.
+    own = app["command"][0].startswith("/")
+    screen = f'{app["workspace"]} silent' if own else str(app["workspace"])
+    keys = ", ".join(map(quote, app["keys"]))
+    print(f'  {{ id = {quote(app["id"])}, name = {quote(app["name"])}, class = {quote(app["class"])},'
+          f' workspace = "{screen}", keys = {{ {keys} }}, finds_itself = {str(own).lower()} }},')
+print("}")

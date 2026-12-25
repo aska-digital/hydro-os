@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Drawings
+Comment=Find, read and mark drawing sheets
+Exec=hydro open drawings
+Icon=x-office-drawing
+Terminal=false
+Keywords=drawing;plans;blueprint;sheets;pdf;measure;scale;
+Categories=Office;

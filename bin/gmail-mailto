@@ -1,0 +1,5 @@
+#!/bin/bash
+# Open a clicked email address (a mailto: link) as a new message in the Gmail window.
+url=https://mail.google.com
+[[ ${1:-} == mailto:* ]] && url+="/mail/?extsrc=mailto&url=$(jq -rn --arg link "$1" '$link | @uri')"
+exec omarchy-launch-webapp "$url"

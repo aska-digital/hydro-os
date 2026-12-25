@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Quotes
+Comment=Price a job from drawings or photos
+Exec=hydro open quotes
+Icon=x-office-spreadsheet
+Terminal=false
+Keywords=quote;price;estimate;takeoff;bid;cost;frp;carbon;
+Categories=Office;

@@ -1,0 +1,7 @@
+{
+  "bins": ["bin/jarvis-ask", "bin/jarvis-chat", "bin/jarvis-do", "bin/jarvis-ptt", "bin/jarvis-remote", "bin/jarvis-say", "bin/jarvis-test"],
+  "files": [{"src": "jarvis-remote.service", "dest": "~/.config/systemd/user/jarvis-remote.service"}],
+  "merge_ini": [{"src": "dictation.toml", "dest": "~/.config/voxtype/config.toml"}],
+  "units": [{"name": "jarvis-remote.service", "enable": true}],
+  "after": [["systemctl", "--user", "try-restart", "voxtype.service"]]
+}

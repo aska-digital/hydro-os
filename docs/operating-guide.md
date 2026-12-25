@@ -1,36 +1,46 @@
-# Daily guide — charminar
+# Daily guide
 
-## The keys
-See `key-card.md`: SUPER+1 WhatsApp, 2 Gmail, 3 Drive, 4 Meet, 5 Chromium,
-SUPER+R (or 9) Rhino CRM, SUPER+Space menu, SUPER+W close. Each app has its
-own workspace and opens full size. Omarchy's other shortcuts are turned off.
+## Finding your way
+- **Super + Space** opens Home. Type a word or pick a row.
+- Every app has its own full-size screen. The number keys jump to them: see `key-card.md`,
+  or press **Super + K**.
+- Documents and Files open on top of the app you are in. **Super + W** closes them and
+  brings that app back.
+- Hold **Caps Lock** and speak to ask Jarvis.
 
-## Open the CRM
-Press SUPER+R (or SUPER+9), or pick "Rhino CRM" from the menu (SUPER+Space).
-It opens full size on workspace 9.
+## A job from start to finish
+1. **Home > Jobs > New job.** That job stays the open one: notes and new drawings go to it until you open another.
+2. **Photos** from the phone: Home > Jobs > Add photos.
+3. **Drawings**: in Files, right-click the PDF and choose **Open in Drawings**. A copy goes into the job.
+4. **Quote**: tick the sheets in Drawings and press **Quote these sheets**, or right-click the PDF and choose
+   **Quote this drawing**. A quote says DRAFT until your own prices are in it.
+5. **Send it**: in the last step of a quote press **Save in the job**. A PDF and an Excel file go to the job's
+   Quotes folder. While something is missing or made up, both say DRAFT and why.
+6. **Letters**: Home > Jobs > New letter or form. It is saved in the job.
 
-## Record a call
-1. Find the company in the Leads list.
-2. Open it, write what happened in the activity log, save.
-
-## Set a next action
-On the lead, pick the next action (call, email, visit) and a date.
-Overdue follow-ups pop up as a desktop notification once a day.
-
-## Check the Drive sync
-The CRM pulls the web app's changes from Google Drive by itself, every hour.
-If the sync status looks old or shows an error, tell Nawab — do not try to
-fix the database yourself.
-
-## If the CRM does not open
-1. Wait a few seconds and press SUPER+R again.
-2. If it still does not open, tell Nawab what you see. Do not delete anything
-   under `/home/muse/crm-os/`.
+## If something looks wrong
+1. Type "OK" in Home and pick **Is my computer OK?** It says what is wrong and what to do.
+   `hydro check` in a terminal (**Super + Enter**) says the same.
+2. If it began after a change to the desktop, run `hydro undo`.
+3. If the keys stop working, Omarchy's own keys come on by themselves. **Super + Enter** still
+   opens a terminal: run `hydro apply`.
 
 ## Updates
-- Small updates: run `checkupdates` to see what is pending. `aether` and
-  `mise-bin` style app updates are low risk.
-- Full system upgrade (`sudo pacman -Syu`): only when you have a few minutes,
-  save your work first, and reboot once after. The CRM restarts by itself at
-  login.
-- Never run a full upgrade right before an important call or demo.
+Every few weeks, when no call is coming up, save your work, type "update" in Home, pick **Update
+this computer** and restart afterwards.
+It brings the whole system up together, after a snapshot when it can make one. Do not install
+single packages with `pacman -Sy`: half an update can stop programs from starting.
+
+## Space
+- `/tmp` is small and lives in memory. From the next login, programs use `~/.cache/tmp` instead;
+  what nobody touched for a week is deleted there. Never keep work in it.
+- Old package files: `paccache -r` removes them and keeps the last three versions.
+
+## A runaway program
+Each terminal window has a memory ceiling, so a job that grows too big ends by itself and the
+desktop stays usable. If a big job needs more, start it as
+`systemd-run --user --scope COMMAND`, which runs it outside that ceiling.
+
+## The CRM
+**Super + R** opens it. If it does not open, wait a few seconds and press again. Do not stop
+its server or change its files: ask whoever looks after it.

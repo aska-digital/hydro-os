@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Text editor
+Comment=Read and change plain text
+Exec=omawrite %f
+Icon=org.gnome.TextEditor
+Terminal=false
+Keywords=text;notes;write;edit;notepad;txt;markdown;
+Categories=Utility;TextEditor;
+MimeType=text/plain;text/markdown;application/json;application/geo+json;application/vnd.google-earth.kml+xml;application/gpx+xml;application/xml;text/xml;application/yaml;application/toml;application/x-shellscript;text/x-python;text/x-log;
+StartupWMClass=omawrite
