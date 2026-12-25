@@ -15,7 +15,7 @@ import sys
 import time
 import wave
 
-from . import OURS, QUIET, RUN, STATE, Problem, folders
+from . import OURS, QUIET, RUN, STATE, Problem, folders, recording
 
 VOICES = {  # language: the online voice, the voice on this computer
     "en": ("en-GB-RyanNeural", "en_US-lessac-medium"),
@@ -123,6 +123,10 @@ def main(argv):
         lock.flush()
         for old in glob.glob(os.path.join(RUN, "say-*")):
             os.unlink(old)
+        if recording():  # he pressed the key again, and the microphone is open
+            while recording():
+                time.sleep(0.1)
+            time.sleep(1)  # a new question ends this answer before it is heard; a slip of the finger does not
         if online_works() and (files := online(text, VOICES[spoken][0])):
             play(files)
             return 0

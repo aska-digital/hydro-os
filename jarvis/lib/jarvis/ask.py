@@ -20,16 +20,19 @@ import subprocess
 import sys
 import time
 
-from . import BAD, CACHE, HOME, ICON, NAMES, OURS, QUIET, RUN, STATE, Problem, Unclear, brain, do, hear, language, osd, phrases, run
+from . import BAD, CACHE, HOME, ICON, NAMES, OURS, QUIET, RUN, STATE, Problem, Unclear, brain, do, hear, language, osd, phrases, recording, run
 
 LOG = os.path.join(STATE, "log.jsonl")
 WAKE = re.compile(r"^(?:(?:hey|hi|hello|ok|okay)[\s,]+)?(?:jarvis|travis|jervis|jarves)[\s,.!?]+(?=\S)|^(?:hey|hi|hello|ok|okay)[\s,]+(?:jarvis|travis)\W*$", re.I)
 NUMBER_WORDS = re.compile(r"\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|thirty|forty|fifty|hundred|thousand|half|quarter|dozen)\b", re.I)
-# A part to be made or changed, so Claude gets the FreeCAD tools. They take seconds to start.
-MAKE = r"\b(?:design|draw|model|make|build|create|cut|drill|add|change|move|round|export)\b"
-PART = (r"\b(?:parts?|plates?|flanges?|brackets?|angles?|clips?|washers?|spacers?|shafts?|bushings?|gussets?|fillets?|chamfers?|holes?|slots?|bolts?|anchors?|"
-        r"jigs?|fixtures?|templates?|moulds?|molds?|enclosures?|housings?)\b")
-DESIGN = re.compile(rf"{MAKE}.*{PART}|\b(?:freecad|free cad|step file|stl|3d print\w*|3d model|thicker|thinner)\b", re.I)
+# A part to be made or changed, so Claude gets the FreeCAD tools: "make a base plate", but not "make a list of the plates".
+MAKE = r"(?:design|draw|model|make|build|create|cut|drill|add|change|move|round|export)"
+PART = (r"(?:parts?|plates?|flanges?|brackets?|angles?|clips?|washers?|spacers?|shafts?|bushings?|gussets?|fillets?|chamfers?|holes?|slots?|bolts?|anchors?|"
+        r"jigs?|fixtures?|templates?|moulds?|molds?|enclosures?|housings?|corners?|edges?)")
+OTHER = r"(?:of|for|about|from|to|that|what|which|and|up|sure|between|list|table|summary|quote|quotation|estimate|invoice|note|report|schedule|order|price|job)"
+DESIGN = re.compile(rf"{phrases.FIRST}{MAKE}(?:\s+(?!{OTHER}\b)\S+)*\s+{PART}\b|.*\b(?:freecad|free cad|step file|stl|3d print\w*|3d model|thicker|thinner)\b", re.I | re.S)
+# He wants something read that others wrote. That never goes together with those tools.
+READ = re.compile(r"https?:|www\.|\b(?:read|web|websites?|internet|online|google|search|look up|pages?|e-?mails?|letters?|pdfs?|documents?|messages?)\b", re.I)
 
 
 class Stopped(Exception):
@@ -45,7 +48,7 @@ class Screen:
         self.card = None
 
     def status(self, message, seconds=130, icon=ICON):
-        self.queue.submit(osd, message, icon, seconds)
+        self.queue.submit(lambda: recording() or osd(message, icon, seconds))  # while he speaks again, the line says "Listening…"
 
     def show(self, headline, text, seconds=15, buttons=(), glyph=ICON):
         self.queue.submit(self._show, headline, text, seconds, buttons, glyph)
@@ -199,6 +202,7 @@ def calculate(text):
 
 def think(text, wanted, screen, spoken):
     """(what kind of answer, what to say, what to show)"""
+    unsure = None
     action = None if wanted["file"] else phrases.match(text)
     if action == ("nothing",):
         return "fast", "", ""
@@ -207,15 +211,20 @@ def think(text, wanted, screen, spoken):
             done = do.perform(action)
             first = done.partition("\n")[0]
             return "fast", "" if "/" in first else first, done
-        except Unclear:
-            pass  # Claude can ask which one he means
+        except Problem as problem:
+            if not isinstance(problem, Unclear) and action[0] not in ("job-open", "drawing-open"):
+                raise
+            unsure = problem  # Claude can ask which one he means, or see that this was no name at all: "open the PDF for the Smith job"
     if not wanted["file"] and (done := calculate(text)):
         lines = [done["answer"], *(line for line in done.get("lines") or [] if line != done["answer"]), done.get("note")]
         return "sum", done.get("say") or done["answer"], "\n".join(filter(None, lines))
     screen.status("Thinking…")
     screen.show(f"“{short(text)}”", "One moment…", 130)
-    design = bool(DESIGN.search(text))
-    say, show = two_parts(brain.ask(situation(wanted, spoken) + text, design, screen.status))
+    part = False if wanted["file"] or READ.search(text) else bool(DESIGN.match(text)) or None
+    try:
+        say, show = two_parts(brain.ask(situation(wanted, spoken) + text, part, screen.status))
+    except brain.NoAnswer as failure:
+        raise unsure or failure  # without internet, "Did you mean Smith Street?" helps more
     return "claude", say, show
 
 

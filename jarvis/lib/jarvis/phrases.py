@@ -25,6 +25,13 @@ SOUND = r"(?:the )?(?:volume|sound|speakers?|audio)"
 LANGUAGE = r"(english|arabic|urdu)"
 SHEET = r"([a-z]{1,3})[ -]?(\d{1,3}(?:[.-]\d{1,3})?[a-z]?)"
 LATER = rf"(?:(half an hour)|(?:an?|{N}) (minute|min|hour)s?)"
+# What comes right after a time. Not "at 5 to 4".
+TO = rf",? (?:to(?! (?:\d|(?:{'|'.join(NUMBERS)})\b))|that|about) "
+# With a clock time these may mean another day, or every day: "at 9 am to call Sam on Monday".
+DAY = (r"\b(?:tomorrow|tonight|mornings?|afternoons?|evenings?|nights?|days?|weeks?|months?|every|each|daily|weekly|(?:mon|tues|wednes|thurs|fri|satur|sun)days?"
+       r"|\d+(?:st|nd|rd|th)|january|february|(?:march|may) \d+|\d+ (?:march|may)|april|june|july|august|september|october|november|december)\b")
+# Words that say which job without naming it: "a new", "the last", "the next".
+WHICH = {*"a an the any another new last latest next first previous current old other same this that right wrong my our his her list folder site".split()}
 
 
 def value(text):
@@ -47,13 +54,19 @@ def minutes(half, n, unit):
     return "30" if half else str((value(n) if n else 1) * (60 if unit.lower() == "hour" else 1))
 
 
+def job(name):
+    """The job to open, or None when no job is named. Names are written with a capital, so "New Haven" is one and "a new" is not."""
+    words = name.split()
+    return None if words[0] in WHICH or {w.lower() for w in words} <= WHICH else ("job-open", name)
+
+
 # Compared with the bare words: lower case, no punctuation.
 PLAIN = [
     *dial("volume", SOUND, "(?:volume|sound)", "louder", "quieter|softer"),
     *dial("brightness", "(?:the )?(?:brightness|screen brightness|screen|display)", "(?:screen )?brightness", "brighter", "dimmer|darker"),
-    (rf"(?:mute|silence)(?: {SOUND}| {COMPUTER})?|(?:turn |switch )?{SOUND} off|(?:turn|switch) off {SOUND}|no (?:more )?sound", ("volume", "mute")),
+    (rf"(?:mute|silence)(?: {SOUND}| {COMPUTER})?|(?:turn |switch )?{SOUND} off|(?:turn|switch) off {SOUND}|no more sound", ("volume", "mute")),
     (rf"unmute(?: {SOUND}| {COMPUTER})?|(?:turn |switch )?{SOUND}(?: back)? on|(?:turn|switch) (?:back )?on {SOUND}", ("volume", "unmute")),
-    (rf"how loud is (?:it|{SOUND})", ("volume",)),
+    (rf"how loud is (?:it|{SOUND})|no sound", ("volume",)),
     (r"dim (?:the )?(?:screen|display)|(?:(?:the )?screen is|it s) too bright", ("brightness", "down")),
     (r"(?:(?:the )?screen is|it s) too dark", ("brightness", "up")),
     (r"(?:(?:turn|switch) on (?:the )?|(?:turn |switch )?(?:the )?)night ?light(?: on)?", ("nightlight", "on")),
@@ -91,7 +104,8 @@ PLAIN = [
     (r"روشنی (?:کم کرو|کم کریں|کم کر دو)", ("brightness", "down")),
     (r"(?:وقت|ٹائم) کیا ہوا ہے|کیا (?:وقت|ٹائم) (?:ہوا )?ہے|کتنے بجے ہیں|كم الساعة(?: الآن)?", ("time",)),
     (r"بیٹری(?: کتنی (?:ہے|باقی ہے))?|كم البطارية", ("battery",)),
-    (r"(?:ا?سکرین|کمپیوٹر) (?:لاک|بند) کر(?:و|یں| دو)|(?:اقفل|قفل) الشاشة", ("lock",)),
+    (r"(?:ا?سکرین (?:لاک|بند)|کمپیوٹر لاک) کر(?:و|یں| دو)|(?:اقفل|قفل) الشاشة", ("lock",)),
+    (r"کمپیوٹر بند کر(?:و|یں| دو)", ("system-menu",)),
     (r"(?:انگریزی|انگلش)(?: کی ?بورڈ)?|(?:ال)?انجليزي(?:ة)?", ("keyboard", "en")),
     (r"اردو(?: کی ?بورڈ)?", ("keyboard", "ur")),
     (r"عربی(?: کی ?بورڈ)?|العربية", ("keyboard", "ar")),
@@ -99,32 +113,38 @@ PLAIN = [
 ]
 
 # Compared with the sentence as he said it, so names and notes keep their capitals and commas.
-SAID = [
-    (rf"(?:remind me|set a reminder) (?:in|for) {LATER}(?: from now)?,?(?: to| that| about)? (.+)", lambda h, n, u, text: ("reminder", minutes(h, n, u), text)),
+TOLD = [  # his own words to keep: all of them, so an "again" or "for now" at the end stays
+    (rf"(?:remind me|set a reminder) (?:in|for) {LATER}(?: from now)?{TO}(.+)", lambda h, n, u, text: ("reminder", minutes(h, n, u), text)),
     (rf"remind me to (.+) in {LATER}", lambda text, h, n, u: ("reminder", minutes(h, n, u), text)),
     (rf"(?:set|start) (?:a |an )?(?:timer|alarm)(?: for| of)? {LATER}", lambda h, n, u: ("reminder", minutes(h, n, u), "Time is up")),
-    (r"(?:remind me|set a reminder) (?:at|for) (\d{1,2})(:\d\d)? ?([ap]\.?m\.?)?,?(?: to| that| about)? (.+)",
+    (rf"(?!.*{DAY})(?:remind me|set a reminder) (?:at|for) (\d{{1,2}})(:\d\d)? ?([ap]\.?m\.?)?{TO}(.+)",
      lambda hour, rest, half, text: ("reminder", f"{hour}{rest or ':00'}{half or ''}", text)),
-    (r"(?:open|go to|switch to) (?:the )?job (?:called |named )?(.+)|(?:open|go to|switch to) (?:the |my )?(.+) job", lambda a, b: ("job-open", a or b)),
-    (r"(?:(?:start|make|create|add|open)(?: me)? )?(?:a )?new job (?:called |named |for )?(.+)", lambda name: ("job-new", name)),
-    (r"(?:make|take|add|write)(?: me)? a note(?: that|:|,)? (.+)|note (?:that|down)(?: that)?,? (.+)|note[:,] ?(.+)", lambda *t: ("note", next(filter(None, t)))),
+    (r"(?:make|take|add|write)(?: me)? a note(?: that|:|,) (.+)|note (?:that|down)(?: that)?,? (?!(?:that|this|it|down)?(?: ?for \w+)?$)(.+)|note[:,] ?(.+)",
+     lambda *t: ("note", next(filter(None, t)))),
+]
+SAID = [
+    (r"(?:open|go to|switch to) (?:the )?job (?:called |named )?(.+)|(?:open|go to|switch to) (?:the |my )?(.+) job", lambda a, b: job(a or b)),
+    # Without "called", only a name with a capital: a "new job offer" is no job.
+    (r"(?:(?:start|make|create|add|open)(?: me)? )?(?:a )?new job (?:called |named |(?:for )?(?-i:(?![a-z])))(.+)", lambda name: ("job-new", name)),
     (rf"(?:open|show|show me|pull up|bring up|go to) (?:the )?(?:drawing|sheet|plan)(?: number)? {SHEET}", lambda a, b: ("drawing-open", f"{a.upper()}-{b.upper()}")),
     (r"(?:google|search (?:google|the web|the internet|online) for) (?!it$|that$|this$)(.+)", lambda text: ("search", text)),
 ]
 PLAIN = [(re.compile(pattern.translate(FOLD)), answer) for pattern, answer in PLAIN]
-SAID = [(re.compile(pattern, re.I), answer) for pattern, answer in SAID]
+TOLD, SAID = ([(re.compile(pattern, re.I), answer) for pattern, answer in table] for table in (TOLD, SAID))
 OPEN = re.compile(r"(?:open|launch|start|run|go to|switch to|take me to|bring up|pull up|show me|show)(?: up)?(?: the| my)? (.+?)(?: app| window)?")
 OPENS = {*APPS, "files", "my files", "calculator", "the calculator"}
 
 
 def match(text):
     """The jarvis-do action a sentence asks for, or None."""
-    said = re.sub(rf"^{FIRST}|{LAST}[\s.!?؟۔]*$", "", " ".join(text.split()), flags=re.I) or text
+    words = " ".join(text.split())
+    said = re.sub(rf"^{FIRST}|{LAST}[\s.!?؟۔]*$", "", words, flags=re.I) or text
+    whole = re.sub(rf"^{FIRST}|(?:[\s,]+please)?[\s.!?؟۔]*$", "", words, flags=re.I)
     plain = " ".join(re.sub(r"[^\w\s%]|_", " ", said.lower().translate(FOLD)).split())
     app = OPEN.fullmatch(plain)
     if plain in OPENS or app and app[1] in OPENS:
         return ("open", app[1] if app else plain)
-    for table, sentence in ((PLAIN, plain), (SAID, said)):
+    for table, sentence in ((PLAIN, plain), (TOLD, whole), (TOLD, said), (SAID, said)):
         for pattern, answer in table:
             if found := pattern.fullmatch(sentence):
                 return answer(*found.groups()) if callable(answer) else answer

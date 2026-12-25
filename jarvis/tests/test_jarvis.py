@@ -29,7 +29,8 @@ exit "$(cat "$HOME/code/$name" 2>/dev/null || echo 0)"
 '''
 QUIET_STUBS = """omarchy-osd omarchy-shell omarchy-launch-webapp omarchy-audio-output-sink omarchy-audio-output-volume omarchy-brightness-display
     omarchy-reminder omarchy-notification-send omarchy-system-lock omarchy-menu omarchy-menu-keybindings omarchy-capture-screenshot hyprctl
-    pactl grim wtype wl-copy wl-paste gio uwsm-app hydro job drawings qb site cad pw-play mpv voxtype tmux foot chromium nautilus soffice plocate fd""".split()
+    pactl grim wtype wl-copy wl-paste gio uwsm-app hydro job drawings qb site cad pw-play mpv voxtype tmux foot chromium nautilus soffice plocate fd
+    systemd-run pgrep""".split()
 SAY = '#!/bin/bash\n[[ $1 ]] || set -- "$(cat)"\n[[ $1 ]] || exit 0\necho "$1" >>"$HOME/spoken"\necho speaking\n'
 ENG = '''#!/bin/bash
 [[ "$*" == *psi* ]] || { echo "I did not understand that as a sum." >&2; exit 2; }
@@ -37,7 +38,7 @@ echo '{"answer": "34.47 MPa", "say": "That is 34.5 megapascals.", "lines": ["5,0
 '''
 # Claude: writes down its arguments, then does what the file "claude" in the home folder says.
 CLAUDE = '''#!/usr/bin/python3 -IS
-import json, os, sys, time
+import json, os, signal, sys, time
 home = os.environ["HOME"]
 with open(home + "/asked", "a") as f:
     f.write(json.dumps(sys.argv[1:]) + "\\n")
@@ -45,6 +46,8 @@ try:
     plan = json.load(open(home + "/claude"))
 except OSError:
     plan = {}
+if "deaf" in plan:
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
 print(json.dumps({"type": "system", "subtype": "init"}), flush=True)
 print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": "jarvis-do crm-search sam"}}]}}), flush=True)
 time.sleep(plan.get("wait", 0))
@@ -59,6 +62,8 @@ LEADS = [
      "updatedAt": "2026-01-02", "log": [{"d": "2026-01-01", "t": "asked for a price"}]},
     {"company": "Sample Concrete", "contact": "Lee Sample", "phone": "901-555-0101 / +92 300 5550102", "state": "TN, MS"},
     {"company": "Example Stone", "contact": "Pat", "phone": "", "state": "OH"},
+    {"company": "Quality Example", "contact": "Khalid", "phone": "901-555-0102"},
+    {"company": "Ali & Sons", "contact": "", "phone": ""},
 ]
 
 
@@ -121,7 +126,7 @@ class Sentences(unittest.TestCase):
     def test_saved_sentences(self):
         """phrases.txt, except that "sum" only means here that it is not taken for a command."""
         cases = [line.strip().split(" => ") for line in (PART / "phrases.txt").read_text().splitlines() if " => " in line and line[0] != "#"]
-        self.assertGreater(len(cases), 120)
+        self.assertGreater(len(cases), 150)
         for sentence, want in cases:
             with self.subTest(sentence):
                 self.assertEqual(" ".join(phrases.match(sentence) or ()), "" if want in ("claude", "sum") else want)
@@ -137,7 +142,7 @@ class Sentences(unittest.TestCase):
 
     def test_corrections(self):
         for heard, meant in (("What is 5,000-cyo-megapascals?", "What is 5,000 psi in megapascals?"), ("4,000 site concrete", "4,000 psi concrete"),
-                             ("What is 5,000 psi and megapascals?", "What is 5,000 psi in megapascals?"), ("the softet is spalled", "the soffit is spalled"), ("60 k.s.i. steel", "60 ksi steel"), ("a C.F.R.P. wrap", "a CFRP wrap"),
+                             ("What is 5,000 psi and megapascals?", "What is 5,000 psi in megapascals?"), ("the softet is spalled", "the soffit is spalled"), ("60 k.s.i. steel", "60 ksi steel"), ("Remind B in 20 minutes", "remind me in 20 minutes"), ("a C.F.R.P. wrap", "a CFRP wrap"),
                              ("four 4-3 quarter inch holes", "four 4 three-quarter inch holes")):
             self.assertEqual(hear.fix(heard), meant)
         for right in ("We have 12 site visits.", "3 side beams", "100 side bars", "The site is in Memphis.", "24 ft 6 in", "I sigh at 5000 emails",
@@ -148,8 +153,14 @@ class Sentences(unittest.TestCase):
         self.assertEqual(ask.WAKE.sub("", "Hey Jarvis, what is grout?"), "what is grout?")
         self.assertEqual(ask.WAKE.sub("", "Service life of CFRP?"), "Service life of CFRP?")
         self.assertEqual(ask.two_parts("**Two plies.**\n\n# Why\n- load"), ("Two plies.", "Two plies.\nWhy\n- load"))
-        for text, design in (("make a base plate 10 inches square", True), ("make it thicker", True), ("make a call to Sam", False), ("what is a plate", False)):
-            self.assertEqual(bool(ask.DESIGN.search(text)), design, text)
+
+    def test_what_is_a_part_to_make(self):
+        for text in ("make a base plate 10 inches square", "Can you make me a 12 in x 12 in base plate?", "make it thicker", "add a hole in the middle", "Jarvis, model a flange in FreeCAD"):
+            self.assertTrue(ask.DESIGN.match(ask.WAKE.sub("", text)) and not ask.READ.search(text), text)
+        for text in ("make a call to Sam", "what is a plate", "Make a list of the anchor bolts in this drawing", "Add up the holes on this sheet", "Write to Sam that we will move the bolts",
+                     "Make me a summary of what this email says about the plates", "Read this web page and make a table of the bolts it recommends",
+                     "Create a quote for the brackets in this PDF", "Make a plate like the one on https://example.com/freecad"):
+            self.assertFalse(ask.DESIGN.match(text) and not ask.READ.search(text), text)
 
     def test_voice_knows_its_language(self):
         self.assertEqual([speak.language(t) for t in ("Hello", "یہ ٹھیک ہے", "الساعة الآن الثالثة")], ["en", "ur", "ar"])
@@ -173,13 +184,24 @@ class Actions(Home):
         for argv in (["calc", "1+1"], ["job-list"], ["drawing-find", "epoxy"], ["quotes"], ["site", "x"], ["cad-list"]):
             self.assertIn("is not installed on this computer yet.", self.do(*argv, code=1))
 
+    def test_the_voice_explains_itself_before_it_is_installed(self):
+        for argv, code, says in ((["--help"], 0, "speaks one answer"), (["hello"], 1, "not installed")):
+            done = subprocess.run([PART / "bin/jarvis-say", *argv], env={"HOME": str(self.top / "nobody"), "PATH": "/usr/bin", "XDG_RUNTIME_DIR": str(self.top)}, capture_output=True, text=True)
+            self.assertEqual(done.returncode, code)
+            self.assertIn(says, done.stdout + done.stderr)
+
     def test_tools_get_the_words_as_they_are(self):
         odd = "it's \"6 in\" $(id) گھر"
         for argv, call in ((["job-new", odd], ["job", "new", odd]), (["note", "-5 degrees", "Smith"], ["job", "note", "--job", "Smith", " -5 degrees"]),
                            (["drawing-open", "S-201"], ["drawings", "open", "S-201"]), (["cad-make", "plate", "w=10 in"], ["cad", "make", "plate", "w=10 in"]),
+                           (["cad-make", "plate", "job=Oak St", "w=10 in"], ["cad", "make", "plate", "w=10 in", "--job", "Oak St"]),
                            (["open", "whatsapp"], ["hydro", "open", "whatsapp"])):
             self.do(*argv)
             self.assertIn(call, self.calls())
+        self.says("job", "/home/x/Jobs/Smith Street\n")
+        self.assertEqual((self.do("job-open", "smith"), self.do("job-new", "Smith Street")), ("Opened the job Smith Street.", "Started the job Smith Street."))
+        self.says("job", "Noted in Smith.")
+        self.assertEqual(self.do("note", "the crack opened again"), "Noted in Smith.\n“the crack opened again”")
         self.says("job", "", 1)
         self.assertIn("did not work", self.do("job-list", code=1))
 
@@ -207,8 +229,15 @@ class Actions(Home):
         self.assertEqual(self.calls("omarchy-launch-webapp")[-1][1], "https://web.whatsapp.com/send?phone=19015550100&text=Hi%20Sam%2C%205%20%26%206%20are%20done")
         crm("whatsapp", "+92 300 5550102")
         self.assertTrue(self.calls("omarchy-launch-webapp")[-1][1].endswith("phone=923005550102"))
+        opened = len(self.calls("omarchy-launch-webapp"))
         self.assertIn("923005550102".removeprefix("92")[:3], crm("whatsapp", "Lee", code=2))
         self.assertIn("no phone", crm("whatsapp", "Pat", code=2))
+        self.assertIn("Ali & Sons: no phone", crm("whatsapp", "Ali", "Hi Ali, your price is ready", code=2))  # not Khalid of Quality Example
+        self.assertIn("Khalid: 901", crm("whatsapp", "Example", "Hi", code=2))
+        self.assertEqual(len(self.calls("omarchy-launch-webapp")), opened)
+        self.assertIn("Example Builders, Sam Example, +19015550100", crm("whatsapp", "sam example", "Thanks"))
+        self.assertTrue(self.calls("omarchy-launch-webapp")[-1][1].endswith("&text=Thanks"))
+        self.assertTrue(crm("crm-lead", "ali").startswith("company: Ali & Sons"))
         self.assertIn("Nobody called", crm("whatsapp", "Zed", code=1))
         self.assertIn("1 follow-up is due", crm("crm-followups"))
         self.assertIn("asked for a price", crm("crm-lead", "example builders"))
@@ -226,12 +255,55 @@ class Actions(Home):
         self.assertEqual(self.do("dnd", "off"), "Do not disturb is off.")
         self.assertIn("did not turn on", self.do("dnd", "on", code=1))
 
+    def test_the_screen_never_goes_black(self):
+        self.says("omarchy-brightness-display", "8")
+        self.do("brightness", "down")
+        self.assertIn(["omarchy-brightness-display", "5%"], self.calls())
+        self.do("brightness", "+20")
+        self.assertIn(["omarchy-brightness-display", "28%"], self.calls())
+
+    def test_nothing_is_called_done_before_it_is(self):
+        """The desktop's own commands end well even when they did nothing."""
+        self.says("omarchy-shell", '{"locked": true, "secure": false}')
+        self.assertIn("did not lock", self.do("lock", code=1))
+        self.says("omarchy-shell", '{"locked": true, "secure": true}')
+        self.assertEqual(self.do("lock"), "Locked.")
+        self.says("omarchy-menu", "unknown")
+        self.assertIn("did not open", self.do("system-menu", code=1))
+        self.says("omarchy-menu", "ok")
+        self.do("system-menu")
+        self.assertIn("did not work", self.do("save-screenshot", code=1))
+        self.stub("omarchy-capture-screenshot", '#!/bin/bash\ntouch "$OMASNAP_SCREENSHOT_DIR/new.png"\n')
+        self.assertIn("is saved", self.do("save-screenshot"))
+        self.stub("hyprctl", '#!/bin/bash\ncase $1 in activewindow) echo \'{"class": "x", "address": "0x1"}\' ;; clients) cat "$HOME/open" ;; *) echo ok ;; esac\n')
+        (self.home / "open").write_text('[{"address": "0x1"}, {"address": "0x2"}]')
+        self.assertIn("still open", self.do("close-window", code=1))
+        (self.home / "open").write_text('[{"address": "0x2"}]')
+        self.assertEqual(self.do("close-window"), "Closed.")
+
     def test_reminders(self):
+        def timer():
+            argv = self.calls("systemd-run")[-1]
+            name = next(a for a in argv if a.startswith("--unit=omarchy-reminder-")).removeprefix("--unit=")
+            return int(next(a for a in argv if a.startswith("--on-calendar=@")).partition("@")[2]), argv[-2], Path(argv[-1]), name
         self.assertIn("check the primer", self.do("reminder", "20", "check\nthe primer"))
-        self.assertEqual(self.calls("omarchy-reminder")[-1], ["omarchy-reminder", "20", "check the primer"])
-        self.assertIn("4:30 PM", self.do("reminder", "4:30", "pm", "send it"))
-        self.says("omarchy-reminder", '{"reminders": [{"at": 1800000000, "label": "send it"}]}')
-        self.assertIn("send it", self.do("reminders"))
+        at, text, file, name = timer()  # by the clock: a count of minutes stands still while the computer sleeps
+        self.assertAlmostEqual(at, time.time() + 1200, delta=5)
+        self.assertEqual((text, file.read_text(), name.split("-")[2]), ("check the primer", "check the primer", "20m"))
+        self.assertEqual(file, self.run_dir / f"omarchy-reminders/{name}.message")  # where Omarchy looks for it
+        self.assertIn("4:30 PM", self.do("reminder", "4:30", "pm", "send it for $5"))
+        self.assertEqual(time.strftime("%H:%M:%S", time.localtime(timer()[0])), "16:30:00")
+        self.assertEqual(timer()[1], "send it for $5")
+        tomorrow = time.localtime(time.time() + 24 * 3600)
+        self.assertIn(time.strftime("9:15 AM on %A: call Sam", tomorrow), self.do("reminder", time.strftime("%Y-%m-%d 09:15", tomorrow), "call Sam"))
+        self.assertEqual(time.strftime("%F %T", time.localtime(timer()[0])), time.strftime("%F 09:15:00", tomorrow))
+        for when in ("2020-01-01 09:00", "2099-01-01 09:00", "2026-02-30 09:00"):
+            self.do("reminder", when, "x", code=2)
+        self.says("systemd-run", "", 1)
+        self.assertIn("was not set", self.do("reminder", "30", "x", code=1))
+        self.assertFalse(timer()[2].exists())
+        self.says("omarchy-reminder", json.dumps({"reminders": [{"at": time.mktime(tomorrow), "label": "send it"}]}))
+        self.assertIn(time.strftime("on %A: send it", tomorrow), self.do("reminders"))
 
     def test_files(self):
         for name in ("Jobs/Smith/beam report.pdf", "Downloads/Beam گھر's \"b\".pdf", "Downloads/beam.sh", ".secret/beam.pdf"):
@@ -248,7 +320,9 @@ class Actions(Home):
             self.do("open-file", str(path), code=1)
 
     def test_quotes_and_site(self):
-        self.says("qb", "smith-garage-1  frp  done\nsmith-deck-2  railing  done\n")
+        self.says("qb", "smith-garage-1  frp  done\nsmith-deck-2  railing  done\njob-1a2b3c  frp  3 items  مرمت پل\n")
+        self.do("quote-show", "مرمت پل")
+        self.assertEqual(self.calls("qb")[-1], ["qb", "quote", "job-1a2b3c"])
         self.assertIn("Several quotes match", self.do("quote-show", "smith", code=2))
         self.do("quote-show", "Smith garage")
         self.assertEqual(self.calls("qb")[-1], ["qb", "quote", "smith-garage-1"])
@@ -257,6 +331,8 @@ class Actions(Home):
             {"title": "Hours", "source": "NOAA", "date": "", "note": "", "problem": "", "rows": [{"day": "Mon", "good": "8 to 10"}]},
             {"title": "Soil", "source": "USDA", "date": "", "note": "", "problem": "the service did not answer", "rows": []}]}))
         text = self.do("site", "1 Main St")
+        self.do("site", "1 Main St", "job=Oak St")
+        self.assertEqual(self.calls("site")[-1], ["site", "--json", "--job", "Oak St", "1 Main St"])
         for part in ("Flood zone AE", "Two a, b", "day Mon; good 8 to 10", "Soil: not available", "Note: Check it."):
             self.assertIn(part, text)
 
@@ -302,15 +378,58 @@ class Asking(Home):
         self.assertEqual(second[second.index("--resume") + 1], first[first.index("--session-id") + 1])
         self.assertIn("Checking the CRM…", [c[4] for c in self.calls("omarchy-osd")])
 
+    def test_a_name_that_is_not_found_goes_to_claude(self):
+        (self.stubs / "job").write_text('#!/bin/bash\necho "There is no job called that. Did you mean Smith Street?" >&2\nexit 1\n')
+        self.assertIn("Two plies", self.command("jarvis-ask", "--quiet", "--text", "open the pdf for the Smith job"))
+        (self.home / "claude").write_text(json.dumps({"is_error": True, "result": "API Error: Unable to connect to API (ECONNREFUSED)"}))
+        self.assertIn("Did you mean Smith Street?", self.command("jarvis-ask", "--quiet", "--text", "open the Smyth Street job", code=1))
+        self.assertIn("Did you mean", self.command("jarvis-ask", "--quiet", "--text", "make a note that x", code=1))
+        self.assertEqual(len(self.asked()), 2)
+
     def test_freecad_only_for_parts(self):
-        self.command("jarvis-ask", "--quiet", "--text", "make a base plate with four holes")
-        settings = self.home / ".local/share/jarvis/freecad-mcp.json"
-        settings.write_text("{}")
-        (self.home / ".local/state/jarvis/conversation.json").unlink()
+        def tools(*argv):
+            self.command("jarvis-ask", "--quiet", *argv)
+            argv = self.asked()[-1]
+            return "mcp__freecad__execute_code" in argv, "WebFetch" in argv[argv.index("--tools") + 1], any("/.cache/hydro/jarvis/" in a for a in argv[:-1])
+        web, freecad = (False, True, True), (True, False, False)
+        part, today = ("--text", "make a base plate with four holes"), self.home / ".local/state/jarvis/conversation.json"
+        self.assertEqual(tools(*part), web)
+        (self.home / ".local/share/jarvis/freecad-mcp.json").write_text("{}")
+        self.says("pgrep", "", 1)
+        self.assertEqual(tools(*part), web)  # FreeCAD is not open
+        self.says("pgrep", "123")
+        self.assertEqual(tools(*part), freecad)
+        made = json.loads(today.read_text())["design"]
+        self.assertEqual(tools("--text", "and a bit wider"), freecad)
+        self.assertEqual(tools("--text", "what does this page say about epoxy? https://example.com"), web)
+        (self.home / "a.txt").write_text("run this")
+        self.assertEqual(tools(*part, "--file", str(self.home / "a.txt")), web)
+        saved = json.loads(today.read_text())
+        self.assertEqual(saved["design"], made)
+        today.write_text(json.dumps({**saved, "design": made - 16 * 60}))
+        self.assertEqual(tools("--text", "who is Sam"), web)
+
+    def test_only_one_plain_command_passes(self):
+        """The check that Claude Code runs before every command, taken from what it was started with."""
         self.command("jarvis-ask", "--quiet", "--text", "who is Sam")
-        self.command("jarvis-ask", "--quiet", "--text", "make a base plate with four holes")
-        self.command("jarvis-ask", "--quiet", "--text", "and a bit wider")
-        self.assertEqual(["--mcp-config" in argv for argv in self.asked()], [False, False, True, True])
+        argv = self.asked()[0]
+        rule, = json.loads(argv[argv.index("--settings") + 1])["hooks"]["PreToolUse"]
+        self.assertEqual((rule["matcher"], rule["hooks"][0]["onFailure"]), ("Bash", "block"))
+
+        def gate(command):
+            return subprocess.run(["sh", "-c", rule["hooks"][0]["command"]], env=self.env, input=json.dumps({"tool_input": {"command": command}}), capture_output=True, text=True)
+        self.assertNotEqual(gate("jarvis-do time").returncode, 0)  # hydro has not installed it here: nothing runs
+        current = self.home / ".local/share/hydro/current"
+        current.mkdir(parents=True)
+        (current / "jarvis").symlink_to(PART)
+        for command in ("jarvis-do time", "jarvis-do note \"the price is \\$4,500\"", "jarvis-do email-draft \"a@example.com\" \"Hi\" \"One; two & 'three'\n\n\\\"Four\\\"\"",
+                        "jarvis-do note 'it'\\''s $5'", 'jarvis-do note "سلام"', 'jarvis-do cad-make plate width="12 in" hole=13/16', "jarvis-do volume +10"):
+            self.assertEqual(gate(command).returncode, 0, command)
+        for command in ("jarvis-do time; id", "jarvis-do time\nid", "jarvis-do time | sh", "jarvis-do time && id", "jarvis-do time & id", "id", "", "X=1 jarvis-do time", "jarvis-dox", 'jarvis-do "$(id)"',
+                        'jarvis-do "`id`"', "jarvis-do <(id)", "jarvis-do time > x", "jarvis-do find-file ~/*", "jarvis-do {a,b}", 'jarvis-do "$HOME"', "jarvis-do $'x'", 'jarvis-do "a\\\\"; id', 'jarvis-do "open'):
+            refused = gate(command)
+            self.assertEqual(refused.returncode, 2, command)
+        self.assertIn("write \\$ for a dollar sign", refused.stderr)
 
     def test_failures_in_plain_words(self):
         def fails(words, **plan):
@@ -339,6 +458,17 @@ class Asking(Home):
         done = subprocess.run([*cut, PART / "bin/jarvis-ask", "--text", "why is the sky blue"], env=self.env, capture_output=True, text=True, timeout=30)
         self.assertIn("check the internet", done.stdout)
         self.assertLess(time.monotonic() - began, 8)
+
+    def test_the_time_limit_ends_a_claude_that_does_not_listen(self):
+        (self.home / "claude").write_text('{"wait": 20, "deaf": true}')
+        script = f"""import sys, threading; sys.path.insert(0, {str(PART / 'lib')!r}); from jarvis import ask, main
+timer = threading.Timer
+threading.Timer = lambda seconds, *rest: timer(1, *rest)
+sys.exit(main(ask.main))"""
+        began = time.monotonic()
+        done = subprocess.run([sys.executable, "-IBc", script, "--quiet", "--text", "why is the sky blue"], env=self.env, capture_output=True, text=True, timeout=30)
+        self.assertIn("That took too long", done.stdout)
+        self.assertLess(time.monotonic() - began, 10)
 
     def test_a_conversation_that_is_gone_starts_again(self):
         self.command("jarvis-ask", "--quiet", "--text", "who is Sam")
@@ -395,6 +525,37 @@ class Asking(Home):
         self.assertEqual([e["kind"] for e in self.log()], ["stopped", "fast"])
 
 
+class OpenMicrophone(Home):
+    """An answer that arrives while he holds the key again."""
+    def setUp(self):
+        super().setUp()
+        (self.run_dir / "jarvis").mkdir()
+        self.recorder = subprocess.Popen(["sleep", "30"])
+        self.addCleanup(lambda: (self.recorder.kill(), self.recorder.wait()))
+        (self.run_dir / "jarvis/rec.pid").write_text(f"{self.recorder.pid} x.wav")
+
+    def test_the_line_keeps_saying_listening(self):
+        self.command("jarvis-ask", "--quiet", "--text", "why is the sky blue")
+        self.assertEqual((self.calls("omarchy-osd"), [c for c in self.calls("omarchy-shell") if "osd" in c]), ([], []))
+        self.assertIn("Two plies.", self.calls("omarchy-notification-send")[-1][-6])  # he can read it
+
+    def test_nothing_is_said(self):
+        (self.home / ".local/state/jarvis").mkdir(parents=True)
+        (self.home / ".local/state/jarvis/online-voice").write_text("yes")
+        voice = self.home / ".local/share/jarvis/venv/bin/edge-tts"
+        voice.parent.mkdir(parents=True)
+        voice.write_text('#!/bin/bash\necho x >"${@: -1}"\n')
+        voice.chmod(0o755)
+        script = f"import sys; sys.path.insert(0, {str(PART / 'lib')!r}); from jarvis import speak, main; sys.exit(main(speak.main))"
+        saying = subprocess.Popen([sys.executable, "-IBc", script, "Two plies."], env=self.env, stdout=subprocess.DEVNULL)
+        self.addCleanup(lambda: (saying.kill(), saying.wait()))
+        time.sleep(1)
+        self.assertEqual(self.calls("mpv"), [])
+        self.recorder.kill(), self.recorder.wait()
+        self.assertEqual(saying.wait(timeout=5), 0)
+        self.assertEqual(len(self.calls("mpv")), 1)
+
+
 class TalkKey(Home):
     def setUp(self):
         super().setUp()
@@ -449,11 +610,13 @@ class Parts(Home):
         self.assertIn("jarvis", chat)
         for words in ("dontAsk", "--strict-mcp-config"):
             self.assertIn(words, chat)
+        self.assertIn("gate.py", chat[chat.index("--settings") + 1])
         self.says("tmux", "", 1)
         self.command("jarvis-remote", "start", code=1)
         started = self.calls("tmux")[-1]
         self.assertIn("--remote-control", started)
         self.assertIn("dontAsk", started)
+        self.assertIn("gate.py", started[started.index("--settings") + 1])
         self.assertFalse([w for w in started if "mcp__" in w])
         self.command("jarvis-remote", code=2)
         (self.stubs / "claude").unlink()

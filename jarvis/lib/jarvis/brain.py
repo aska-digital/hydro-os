@@ -3,6 +3,7 @@ import datetime
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -10,9 +11,11 @@ import threading
 import time
 import uuid
 
-from . import CACHE, OURS, PART, RUN, STATE, Problem, do
+from . import CACHE, HOME, OURS, PART, RUN, STATE, Problem, do, run
 
 FREECAD = os.path.join(OURS, "freecad-mcp.json")
+# Through "current": a phone conversation may outlive the release it was started from.
+GATE = f"/usr/bin/python3 -IS {shlex.quote(os.path.join(HOME, '.local/share/hydro/current/jarvis/lib/jarvis/gate.py'))}"
 SETTINGS = {"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",  # its own update and usage calls can hold up an answer for seconds
             "BASH_DEFAULT_TIMEOUT_MS": "300000"}              # making a part may take minutes
 SESSION = os.path.join(OURS, "session")  # its CLAUDE.md is private: who the owner is and how he works
@@ -32,16 +35,20 @@ def prompt(*files):
     return "\n".join(text)
 
 
-def limits(freecad=False):
-    """What Claude may use here: jarvis-do, pictures and files Jarvis made for it, and the web. All else is refused."""
-    tools = ["--tools", "Bash,Read,WebSearch,WebFetch", "--strict-mcp-config", "--setting-sources", "project", "--permission-mode", "dontAsk"]
-    allowed = ["Bash(jarvis-do:*)", f"Read(/{RUN}/**)", f"Read(/{CACHE}/**)", "WebSearch", "WebFetch"]
-    if freecad and os.path.exists(FREECAD):
-        tools += ["--mcp-config", FREECAD]
+def limits(design=False):
+    """What Claude may use here: jarvis-do, pictures and files Jarvis made for it, and the web. All else is refused.
+    For a design with FreeCAD open: the FreeCAD tools, but then no web and no files he was sent. execute_code runs
+    any Python, so it must not meet a page or a document that somebody else wrote."""
+    hook = {"type": "command", "command": GATE, "timeout": 10, "onFailure": "block"}
+    tools = ["--strict-mcp-config", "--setting-sources", "project", "--permission-mode", "dontAsk",
+             "--settings", json.dumps({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [hook]}]}})]
+    allowed = ["Bash(jarvis-do:*)", f"Read(/{RUN}/**)"]
+    if design and os.path.exists(FREECAD) and run("pgrep", "-ix", "freecad").returncode == 0:
         allowed += [f"mcp__freecad__{name}" for name in (
             "create_document create_object edit_object delete_object execute_code get_view get_objects get_object get_parts_list "
             "insert_part_from_library list_documents reload_document get_rpc_status").split()]
-    return [*tools, "--allowedTools", *allowed]
+        return [*tools, "--tools", "Bash,Read", "--mcp-config", FREECAD, "--allowedTools", *allowed]
+    return [*tools, "--tools", "Bash,Read,WebSearch,WebFetch", "--allowedTools", *allowed, f"Read(/{CACHE}/**)", "WebSearch", "WebFetch"]
 
 
 def command():
@@ -86,18 +93,27 @@ def online():
 
 
 def conversation():
-    """Today's conversation, so "and the second one?" still makes sense. Also whether he was designing a part just now."""
+    """Today's conversation, so "and the second one?" still makes sense. Also when he last had a part made."""
     try:
         with open(TODAY) as file:
             saved = json.load(file)
         if saved["day"] == str(datetime.date.today()):
-            return saved["id"], time.time() - saved["design"] < 15 * 60
+            return saved["id"], saved["design"]
     except (OSError, ValueError, KeyError):
         pass
-    return None, False
+    return None, 0
 
 
 claude = None  # the running Claude
+
+
+def end():
+    """End Claude, whether it listens or not."""
+    claude.terminate()
+    try:
+        claude.wait(timeout=3)
+    except subprocess.TimeoutExpired:
+        claude.kill()
 
 
 def finish():
@@ -106,22 +122,25 @@ def finish():
         try:
             claude.wait(timeout=5)
         except subprocess.TimeoutExpired:
-            claude.terminate()
+            end()
 
 
-def ask(question, design=False, step=lambda text: None):
-    """Claude's answer as text. `step` is called with a few words whenever it starts on something new."""
-    known, designing = conversation()
-    design = design or designing  # "make it thicker"
+def ask(question, part=None, step=lambda text: None):
+    """Claude's answer as text. `step` is called with a few words whenever it starts on something new.
+    `part`: True when he wants a part made. False when this is about a document or a page, which must never meet the
+    FreeCAD tools. None when it could still be about the part he had made a moment ago, such as "a bit wider"."""
+    known, made = conversation()
+    design = time.time() - made < 15 * 60 if part is None else part
+    made = time.time() if part else made
     try:
-        return converse(question, known, design, step)
+        return converse(question, known, design, made, step)
     except NoAnswer as failure:
         if not known or not re.search(r"no conversation found|session id", failure.why, re.I):
             raise
-        return converse(question, None, design, step)  # that conversation is gone: start a new one
+        return converse(question, None, design, made, step)  # that conversation is gone: start a new one
 
 
-def converse(question, known, design, step):
+def converse(question, known, design, made, step):
     session = known or str(uuid.uuid4())
     limit = 300 if design else 120
     argv = [command(), "-p", "--model", "sonnet", "--fallback-model", "haiku", "--effort", "low", "--max-turns", "40" if design else "15",
@@ -135,7 +154,7 @@ def converse(question, known, design, step):
 
         def stop(why):
             stopped.append(why)
-            claude.terminate()
+            end()
 
         late = threading.Timer(limit, stop, [f"no answer after {limit} seconds"])
         check = threading.Thread(target=lambda: online() or stop("no internet"), daemon=True)
@@ -158,7 +177,7 @@ def converse(question, known, design, step):
         finally:
             late.cancel()
             if result is None:
-                claude.terminate()
+                end()
                 claude.wait()
         if result is None:
             errors.seek(0)
@@ -170,5 +189,5 @@ def converse(question, known, design, step):
         if result.get("is_error") or not answer:
             raise explain(f"{result.get('subtype')}: {answer or result.get('errors') or 'an empty answer'}")
     with open(TODAY, "w") as file:
-        json.dump({"day": str(datetime.date.today()), "id": session, "design": time.time() if design else 0}, file)
+        json.dump({"day": str(datetime.date.today()), "id": session, "design": made}, file)
     return answer

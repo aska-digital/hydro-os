@@ -25,6 +25,7 @@ FIXES = [  # heard -> meant. Only what was seen in tests, or cannot mean anythin
     (r"\bf[. ]+r[. ]+p\b\.?", "FRP"),
     (r"\bc[. ]+r[. ]+m\b\.?", "CRM"),
     (r"\bfree cad\b", "FreeCAD"),
+    (r"\bremind b\b", "remind me"),
     (r"\bshot crete\b", "shotcrete"),
     (r"(\b\w[^.?!]{8,}[.?!])(?: \1)+", r"\1"),  # Whisper sometimes gets stuck and repeats a sentence
 ]

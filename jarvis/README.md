@@ -34,11 +34,13 @@ Who the owner is stays private in `~/.local/share/jarvis/session/CLAUDE.md`, mad
 
 ## Limits
 
-- Claude may run `jarvis-do`, read files Jarvis made or copied for it, and use the web. Claude Code refuses the rest,
-  except a few harmless commands that only read, such as `id`.
+- Claude may run one plain `jarvis-do` command at a time, read files Jarvis made or copied for it, and use the web.
+  `lib/jarvis/gate.py` checks every command before it runs; without the check, nothing runs.
 - `jarvis-do` sends, buys, deletes and shuts down nothing, never types into a terminal and only reads the CRM.
-- For design questions Claude also gets the FreeCAD tools. `execute_code` there runs any Python as the user, so that is
-  a matter of trust, not a wall. The phone never has them.
+- To make a part, and for 15 minutes after, Claude also gets the FreeCAD tools if FreeCAD is open, but then not the web or
+  the files he asked about. The typed chat has them when FreeCAD was open before it. The phone never does. `execute_code`
+  there runs any Python as the user, and words on a drawing, on the screen or from earlier that day still reach it. So that
+  is a matter of trust, not a wall.
 - Questions, and the files asked about, go to Claude. The online voice, when its service works, gets the spoken sentence.
 
 ## Tests

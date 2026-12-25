@@ -5,7 +5,6 @@ installs anything, changes settings files, sends a message or writes to the CRM.
 """
 import datetime
 import json
-import math
 import os
 import re
 import shutil
@@ -60,13 +59,19 @@ def on_off(words):
     return words[0] == "on"
 
 
+def soon(true, seconds=3):
+    """Look until it is so. The desktop needs a moment for most things, and does not always do them."""
+    late = time.monotonic() + seconds
+    while not (done := true()) and time.monotonic() < late:
+        time.sleep(0.2)
+    return bool(done)
+
+
 def settled(read, want, name):
     """Read a switch back until it shows what we asked for."""
-    for _ in range(15):
-        if read() == want:
-            return f"{name} is {'on' if want else 'off'}."
-        time.sleep(0.2)
-    raise Problem(f"{name} did not turn {'on' if want else 'off'}.")
+    if not soon(lambda: read() == want):
+        raise Problem(f"{name} did not turn {'on' if want else 'off'}.")
+    return f"{name} is {'on' if want else 'off'}."
 
 
 # ---- Engineering
@@ -86,19 +91,31 @@ def job_current():
     return tool("The jobs tool", "job", "current") or "No job is open."
 
 
+def called(path):
+    """The name of a job, from the folder that the jobs tool prints. A path is no use to read out."""
+    return os.path.basename(path.strip().split("\n")[0])
+
+
+def for_job(words):
+    """job="..." among the words as an option for our other tools, and the words without it."""
+    job = [w[4:] for w in words if w.startswith("job=")]
+    return ["--job", job[0]] if job and job[0].strip() else [], [w for w in words if not w.startswith("job=")]
+
+
 @action('job-open "<name>"', "open a job's folder and make it the current job")
 def job_open(*words):
-    return tool("The jobs tool", "job", "open", need(words, "which job")) or f"Opened the job {' '.join(words)}."
+    return f"Opened the job {called(tool('The jobs tool', 'job', 'open', need(words, 'which job'))) or ' '.join(words)}."
 
 
 @action('job-new "<name>"', "start a new job")
 def job_new(*words):
-    return tool("The jobs tool", "job", "new", need(words, "a name for the job")) or f"Started the job {' '.join(words)}."
+    return f"Started the job {called(tool('The jobs tool', 'job', 'new', need(words, 'a name for the job'))) or ' '.join(words)}."
 
 
 @action('note "<text>" ["<job>"]', "add a note to a job, the current one if none is named")
 def note(text="", job=""):
-    return tool("The jobs tool", "job", "note", *(["--job", job] if job else []), need([text], "what to note")) or "Noted."
+    said = tool("The jobs tool", "job", "note", *(["--job", job] if job else []), need([text], "what to note")) or "Noted."
+    return f"{said}\n“{text.strip()}”"  # so he sees when a word was heard wrong
 
 
 @action('drawing-find "<words>"', "sheets that mention something")
@@ -134,16 +151,17 @@ def quotes():
 @action('quote-show "<name>"', "one quote with its quantities and prices")
 def quote_show(*words):
     want = need(words, "which quote").lower()
-    known = [line.split()[0] for line in quotes().splitlines() if line.strip()]
-    hits = [k for k in known if k == want] or [k for k in known if all(w in k for w in re.findall(r"\w+", want))]
+    known = {line.split()[0]: line for line in quotes().splitlines() if line.strip()}      # each line is its id, then its trade, state and name
+    hits = [k for k in known if k == want] or [k for k in known if all(w in known[k].lower() for w in re.findall(r"\w+", want))]
     if len(hits) != 1:
-        raise Unclear("\n".join([f"{'Several quotes match' if hits else 'No quote matches'} “{want}”. Quotes:", *(hits or known)]))
+        raise Unclear("\n".join([f"{'Several quotes match' if hits else 'No quote matches'} “{want}”. Quotes:", *(known[k] for k in hits or known)]))
     return tool("The quote tool", "qb", "quote", hits[0])
 
 
-@action('site "<address or lat,lon>"', "public site data: flood zone, seismic, soil, rain, elevation, weather (takes up to a minute)")
+@action('site "<address or lat,lon>" [job="<name>"]', "public site data: flood zone, seismic, soil, rain, elevation, weather (takes up to a minute)")
 def site(*words):
-    found = json.loads(tool("The site check", "site", "--json", need(words, "the address"), timeout=120, most=10 ** 6))
+    job, words = for_job(words)
+    found = json.loads(tool("The site check", "site", "--json", *job, need(words, "the address"), timeout=120, most=10 ** 6))
     lines = [f"Site check for {found['address'] or 'that point'}. The page: {found['pdf'] or found['html']}"]
     for part in found["sections"]:
         lines.append(f"{part['title']}: " + (f"not available, {part['problem']}." if part["problem"] else " ".join(filter(None, (part["source"], part["date"])))))
@@ -159,11 +177,12 @@ def cad_list():
     return tool("The parts tool", "cad", "list", timeout=60)
 
 
-@action("cad-make <template> name=value ...", "make one of those, without opening FreeCAD")
+@action('cad-make <template> name=value ... [job="<name>"]', "make one of those, without opening FreeCAD; with job= it goes to that job's Drawings")
 def cad_make(template="", *values):
     if not re.fullmatch(r"[\w-]+", template) or not all(re.match(r"[\w-]+=.", v) for v in values):
         raise Unclear('Say it like this: cad-make <template> width="10 in" thickness="3/4 in". cad-list shows the templates.')
-    return tool("The parts tool", "cad", "make", template, *values, timeout=300)
+    job, values = for_job(values)
+    return tool("The parts tool", "cad", "make", template, *values, *job, timeout=300)
 
 
 @action("cad-open", "open FreeCAD; takes about twenty seconds to be ready")
@@ -221,10 +240,10 @@ def open_app(*words):
         start("uwsm-app", "--", "nautilus", "--new-window")
         return "Opening Files."
     if name in ("calculator", "the calculator"):
-        start("uwsm-app", "--", "omacalc")
+        start("hydro-ui", "calc")          # the one in the Home menu
         return "Opening the calculator."
     if "terminal" in name:
-        raise Problem("I do not open a terminal. Super+Return opens one.")
+        raise Problem("I do not open a terminal. Super+Enter opens one.")
     tool("The app opener", "hydro", "open", name)
     return f"Opening {APPS.get(name, name)}."
 
@@ -272,23 +291,24 @@ def phones(text):
 
 @action('whatsapp "<phone or name in the CRM>" ["<message>"]', "open a chat with the message typed in; he sends it")
 def whatsapp(*words):
-    message = words[1] if len(words) == 2 and (" " in words[1] or phones(words[0])) else ""
+    message = words[1] if len(words) == 2 else ""
     who = one_line(words[0] if message else " ".join(words))
     if not who:
         return open_app("whatsapp")
-    numbers = phones(who)
+    numbers, name = phones(who), ""
     if not numbers:
-        rows = [(lead, phones(lead.get("phone"))) for lead in matching(crm(), who, ("company", "contact"))]
+        rows = [(lead, phones(lead.get("phone"))) for lead in matching(crm(), who, ("company", "contact"), begins=True)]
         if not rows:
             raise Problem(f"Nobody called “{who}” is in the CRM. Give me the phone number, or open WhatsApp and pick the chat.")
         numbers = sorted({n for _, found in rows for n in found})
-        if len(numbers) != 1:
-            raise Unclear("\n".join(["Which one? Use the phone number:" if numbers else "There is no phone number for:",
+        if len(numbers) != 1 or not all(found for _, found in rows):  # somebody without a number may be the one he means
+            raise Unclear("\n".join(["Ask him which one he means, then use that phone number:" if numbers else "Ask him for the phone number. The CRM has none:",
                                      *(f"- {brief(lead)}: {lead.get('phone') or 'no phone'}" for lead, _ in rows[:8])]))
+        name = one_line(brief(rows[0][0]).replace(" | ", ", ")) + ", "
     url = "https://web.whatsapp.com/send?" + urllib.parse.urlencode({"phone": numbers[0], **({"text": message} if message else {})}, quote_via=urllib.parse.quote)
     start("omarchy-launch-webapp", url)
     typed = " The message is typed in; he presses Enter to send it." if message else ""
-    return f"Opening the WhatsApp chat with +{numbers[0]}.{typed} If WhatsApp asks, he clicks Use Here."
+    return f"Opening the WhatsApp chat with {name}+{numbers[0]}.{typed} If WhatsApp asks, he clicks Use Here."
 
 
 @action('email-draft "<to>" "<subject>" "<body>"', "open a Gmail message ready to check; he sends it")
@@ -349,9 +369,10 @@ def crm():
         raise Problem("The CRM is not answering.") from None
 
 
-def matching(leads, words, fields):
-    terms = words.lower().split()
-    return [lead for lead in leads if all(any(t in str(lead.get(f) or "").lower() for f in fields) for t in terms)]
+def matching(leads, words, fields, begins=False):
+    """The leads with all these words in those fields. `begins`: only where a word begins with it, so that "Ali" is not found in "Quality"."""
+    terms = [rf"(?<!\w){t}" for t in re.findall(r"\w+", words)] if begins else [re.escape(t) for t in words.split()]
+    return [lead for lead in leads if terms and all(any(re.search(t, str(lead.get(f) or ""), re.I) for f in fields) for t in terms)]
 
 
 def brief(lead):
@@ -383,7 +404,7 @@ def crm_search(*words):
 @action('crm-lead "<company or person>"', "one lead in full, with what was discussed and when")
 def crm_lead(*words):
     want, leads = need(words, "which company"), crm()
-    hits = matching(leads, want, ("company",)) or matching(leads, want, ("contact",))
+    hits = next(filter(None, (matching(leads, want, (field,), begins) for begins in (True, False) for field in ("company", "contact"))), [])
     if not hits:
         return f"No lead matches “{want}”."
     lead, lines = hits[0], []
@@ -430,9 +451,13 @@ def screenshot():
 
 @action("save-screenshot", "save a picture of the whole screen in his Pictures folder")
 def save_screenshot():
-    if run("omarchy-capture-screenshot", "fullscreen", "save").returncode:
-        raise Problem("The screenshot did not work.")
-    return "The screenshot is saved in Pictures."
+    folder = os.path.join(HOME, "Pictures/Screenshots")
+    os.makedirs(folder, exist_ok=True)
+    before = set(os.listdir(folder))
+    failed = run("omarchy-capture-screenshot", "fullscreen", "save", env={**os.environ, "OMASNAP_SCREENSHOT_DIR": folder}).returncode
+    if failed or not soon(lambda: set(os.listdir(folder)) - before, 1):  # it also ends well when it only closes a screenshot he had begun
+        raise Problem("The screenshot did not work. Please try again.")
+    return "The screenshot is saved in Pictures, under Screenshots."
 
 
 @action("window", "which window he is looking at")
@@ -441,10 +466,9 @@ def window():
     return f"{seen['class']}: {one_line(seen.get('title', ''))}" if seen.get("class") else "No window is selected."
 
 
-def dispatch(lua, done):
+def dispatch(lua):
     if run("hyprctl", "dispatch", lua).stdout != "ok":
         raise Problem("The desktop did not do that.")
-    return done
 
 
 @action("close-window", "close the window he is looking at")
@@ -452,13 +476,18 @@ def close_window():
     seen = focused()
     if not seen.get("class"):
         raise Problem("No window is selected.")
-    return dispatch("hl.dsp.window.close()", "Closed.")
+    dispatch("hl.dsp.window.close()")
+    gone = lambda: (windows := ask_json("hyprctl", "clients", "-j")) is not None and all(w["address"] != seen["address"] for w in windows)
+    if not soon(gone):
+        raise Problem("The window is still open. It may be asking you to save.")
+    return "Closed."
 
 
 @action("workspace <1-20>", "go to a numbered screen")
 def workspace(which=""):
     n = number(which, 1, 20, "The screen")
-    return dispatch(f"hl.dsp.focus({{ workspace = {n} }})", f"On screen {n}.")
+    dispatch(f"hl.dsp.focus({{ workspace = {n} }})")
+    return f"On screen {n}."
 
 
 def volume_now():
@@ -490,15 +519,15 @@ def volume(change=""):
 
 @action("brightness [up|down|5-100|+N|-N]", "the screen; without a word it says how bright it is")
 def brightness(change=""):
+    def level():
+        if not re.fullmatch(r"\d+", said := run("omarchy-brightness-display").stdout):
+            raise Problem("This screen's brightness cannot be changed from here.")
+        return int(said)
     step = {"up": "+10", "down": "-10"}.get(change, change)
-    if re.fullmatch(r"[+-]\d{1,2}", step, re.ASCII):
-        run("omarchy-brightness-display", f"+{step[1:]}%" if step[0] == "+" else f"{step[1:]}%-")
-    elif change:
-        run("omarchy-brightness-display", f"{max(5, number(change, 0, 100, 'The brightness'))}%")
-    level = run("omarchy-brightness-display").stdout
-    if not re.fullmatch(r"\d+", level):
-        raise Problem("This screen's brightness cannot be changed from here.")
-    return f"The brightness is {level} percent."
+    want = level() + int(step) if re.fullmatch(r"[+-]\d{1,2}", step, re.ASCII) else number(change, 0, 100, "The brightness") if change else None
+    if want is not None:
+        run("omarchy-brightness-display", f"{min(100, max(5, want))}%")  # never so dark that he cannot see how to undo it
+    return f"The brightness is {level()} percent."
 
 
 @action("keyboard [en|ar|ur]", "typing language, which is also the language Jarvis listens for")
@@ -532,33 +561,55 @@ def dnd(*words):
     return settled(lambda: run("omarchy-shell", "notifications", "isDnd").stdout == "on", want, "Do not disturb")
 
 
-def minutes_until(text):
-    """20, 1:30pm, 4 pm or 16:30, in minutes from now."""
+def moment(text):
+    """When that is: 20 (minutes from now), 1:30pm, 4 pm, 16:30 or 2026-01-31 16:30."""
+    now, then = datetime.datetime.now(), None
     if re.fullmatch(r"\d{1,5}", text, re.ASCII):
-        return int(text)
+        then = now + datetime.timedelta(minutes=int(text))
+    elif re.fullmatch(r"\d{4}-\d\d-\d\d[ T]\d\d:\d\d", text, re.ASCII):
+        try:
+            then = datetime.datetime.fromisoformat(text)
+        except ValueError:
+            raise Unclear("There is no such day or time.") from None
+    if then:
+        if not datetime.timedelta(minutes=1) <= then - now <= datetime.timedelta(days=7):
+            raise Unclear("A reminder can be from a minute to a week away.")
+        return then
     at = re.fullmatch(r"(\d{1,2})(?::(\d\d))?\s*(?:([ap])\.?m\.?)?", text.strip().lower(), re.ASCII)
     if not at or not (at[2] or at[3]) or int(at[1]) > (12 if at[3] else 23) or int(at[2] or 0) > 59:
-        raise Unclear("Say the time as minutes from now, or like 4:30pm.")
-    hour, now = int(at[1]), datetime.datetime.now()
+        raise Unclear("Say the time as minutes from now, or like 4:30pm or 2026-01-31 16:30.")
+    hour = int(at[1])
     # "4:30" alone means the next half past four, morning or afternoon.
     hours = [hour % 12 + 12 * (at[3] == "p")] if at[3] else [hour % 12, hour % 12 + 12] if 1 <= hour <= 12 else [hour]
     times = [now.replace(hour=h, minute=int(at[2] or 0), second=0, microsecond=0) for h in hours]
-    then = min(t if t > now else t + datetime.timedelta(days=1) for t in times)
-    return math.ceil((then - now).total_seconds() / 60)  # never before the time he said
+    return min(t if t > now else t + datetime.timedelta(days=1) for t in times)
 
 
-@action('reminder <minutes or 4:30pm> "<text>"', "a message on the screen later, while the computer stays on")
+def clock(then):
+    return f"{then:%-I:%M %p}" + ("" if then.date() == datetime.date.today() else f" on {then:%A}")
+
+
+REMIND = """omarchy-notification-send -g 󰢌 Reminder "$1"; rm -f "$2"; omarchy-shell -q omarchy.indicators refresh"""
+
+
+@action('reminder "<20, 4:30pm or 2026-01-31 16:30>" "<text>"', "a message on the screen after so many minutes or at that time, at most a week away; lost if the computer is switched off before")
 def reminder(when="", *words):
     if words and re.fullmatch(r"[ap]\.?m\.?", words[0], re.I):
         when, words = when + words[0], words[1:]
-    minutes, text = minutes_until(when), one_line(" ".join(words)) or "Time is up"
-    if not 1 <= minutes <= 7 * 24 * 60:
-        raise Unclear("A reminder can be from a minute to a week away.")
-    if run("omarchy-reminder", str(minutes), text).returncode:
+    then, text, now = moment(when), need([one_line(" ".join(words)) or "Time is up"], "what to remind him of"), time.time()
+    # omarchy-reminder counts minutes, and the count stands still while the computer sleeps. So this sets a timer by the clock,
+    # with Omarchy's own names, for its bar and for "reminders".
+    name = f"omarchy-reminder-{max(1, round((then.timestamp() - now) / 60))}m-{int(now)}"
+    file = os.path.join(os.path.dirname(RUN), "omarchy-reminders", name + ".message")
+    os.makedirs(os.path.dirname(file), exist_ok=True)
+    with open(file, "w", encoding="utf-8") as message:
+        message.write(text)
+    if run("systemd-run", "--user", "--quiet", "--collect", f"--unit={name}", f"--on-calendar=@{int(then.timestamp())}", "--timer-property=AccuracySec=1s",
+           "--expand-environment=no", "bash", "-c", REMIND, "bash", text, file).returncode:
+        os.unlink(file)
         raise Problem("The reminder was not set.")
-    then = datetime.datetime.now() + datetime.timedelta(minutes=minutes)
-    day = "" if then.date() == datetime.date.today() else f" on {then:%A}"
-    return f"I will remind you at {then:%-I:%M %p}{day}: {text}"
+    run("omarchy-shell", "-q", "omarchy.indicators", "refresh")
+    return f"I will remind you at {clock(then)}: {text.strip()}"
 
 
 @action("reminders", "the reminders that are set")
@@ -566,7 +617,7 @@ def reminders():
     data = ask_json("omarchy-reminder", "show", "--json")
     if data is None:
         raise Problem("The reminders cannot be read.")
-    rows = [f"- {datetime.datetime.fromtimestamp(r['at']):%-I:%M %p}: {r['label']}" for r in data["reminders"]]
+    rows = [f"- {clock(datetime.datetime.fromtimestamp(r['at']))}: {r['label']}" for r in data["reminders"]]
     return "\n".join([f"{len(rows)} reminder{'s' if len(rows) > 1 else ''} set.", *rows]) if rows else "No reminders are set."
 
 
@@ -642,14 +693,16 @@ def notify(*words):
 
 @action("lock", "lock the screen")
 def lock():
-    if run("omarchy-system-lock").returncode:
+    run("omarchy-system-lock")  # says nothing about whether it worked
+    if not soon(lambda: (ask_json("omarchy-shell", "lock", "status") or {}).get("secure"), 5):
         raise Problem("The screen did not lock.")
     return "Locked."
 
 
 @action("system-menu", "log out, restart, shut down: opens the menu and he picks")
 def system_menu():
-    run("omarchy-menu", "toggle", "system")
+    if run("omarchy-menu", "summon", "system").stdout != "ok":
+        raise Problem("The menu did not open.")
     return "Here is the menu. Pick what you want."
 
 

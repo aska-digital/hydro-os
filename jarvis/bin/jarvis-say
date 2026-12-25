@@ -1,6 +1,7 @@
 #!/bin/bash
 # jarvis-say "text": speak it aloud. See lib/jarvis/speak.py.
 voice=$HOME/.local/share/jarvis/venv/bin/python
+[[ ${1:-} == @(-h|--help) ]] && voice=/usr/bin/python3
 [[ -x $voice ]] || { echo "The voice is not installed. jarvis/install.sh sets it up." >&2; exit 1; }
 part=$(readlink -f "$0"); part=${part%/bin/*}
 exec "$voice" -I -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from jarvis import main, speak; sys.exit(main(speak.main))' "$part/lib" "$@"

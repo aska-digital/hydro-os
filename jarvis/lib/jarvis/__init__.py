@@ -89,6 +89,16 @@ def language():
     return known[now] if now < len(known) else "en"
 
 
+def recording():
+    """Is he speaking to Jarvis now? jarvis-ptt writes down its recorder while the key is held."""
+    try:
+        with open(os.path.join(RUN, "rec.pid")) as file:
+            os.kill(int(file.read().split()[0]), 0)
+        return True
+    except (OSError, ValueError, IndexError):
+        return False
+
+
 def osd(message, icon=ICON, seconds=1.5):
     """The small line at the bottom of the screen. An empty message takes it away."""
     show = ["omarchy-osd", "-i", icon, "-m", message, "-d", str(int(seconds * 1000))]
