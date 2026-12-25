@@ -128,5 +128,5 @@ Missing tools give a plain message, never silence.
 ### The open job, and where things go
 The job last opened (`~/Jobs/.current`) is used without asking for notes and for drawings added from Files, and the
 message names it. A drawing that is inside a job already stays with that job. Photos, letters and Add to a job ask, with the open job first.
-Site checks, `cad make` and exported quotes go to `~/Documents/Site checks`, `~/Designs` and `~/Downloads` unless a job is
-named; Add to a job files them.
+Save in the job files a quote in the job with its name, else it asks once and remembers. Site checks and `cad make` go to
+`~/Documents/Site checks` and `~/Designs` unless a job is named; Add to a job files them, and anything in Downloads.

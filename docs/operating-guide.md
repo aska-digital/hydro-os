@@ -14,8 +14,8 @@
 3. **Drawings**: in Files, right-click the PDF and choose **Open in Drawings**. A copy goes into the job.
 4. **Quote**: tick the sheets in Drawings and press **Quote these sheets**, or right-click the PDF and choose
    **Quote this drawing**. A quote says DRAFT until your own prices are in it.
-5. **Send it**: Excel and Print save to Downloads. Right-click the file there and choose **Add to a job**;
-   a file with "quote" in its name goes to the job's Quotes.
+5. **Send it**: in the last step of a quote press **Save in the job**. A PDF and an Excel file go to the job's
+   Quotes folder. While something is missing or made up, both say DRAFT and why.
 6. **Letters**: Home > Jobs > New letter or form. It is saved in the job.
 
 ## If something looks wrong
