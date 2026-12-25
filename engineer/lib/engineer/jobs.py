@@ -1,4 +1,5 @@
 """job: one folder per job under ~/Jobs, with the same places inside every one."""
+import errno
 import json
 import os
 import re
@@ -15,7 +16,8 @@ HELP = """job: one folder per job in ~/Jobs, with Drawings, Photos, Quotes, Calc
   job current                   print the name of the current job
   job note TEXT [--job NAME]    add a line to Notes.md, with the date and time
   job add FILE... [--job NAME] [--to Drawings]
-                                copy files in. Photos go to a folder for the day they were taken.
+                                copy files in. Photos go to a folder for the day they were taken,
+                                a document with "quote" in its name to Quotes, a site check to Calcs.
                                 Originals are never moved, and nothing in the job is ever replaced.
 
 Part of a name is enough, such as: job open smith. Without a name, the current job is used.
@@ -36,6 +38,11 @@ class Problem(Exception):
         self.code = code
 
 
+def trouble(error):
+    """An OSError in plain words."""
+    return "the disk is full. Delete something and try again" if error.errno in (errno.ENOSPC, errno.EDQUOT) else error.strerror or str(error)
+
+
 def root():
     return os.path.join(os.path.expanduser("~"), "Jobs")
 
@@ -50,14 +57,18 @@ def safe_name(text):
     while len(text) > 100 or len(text.encode()) > 200:
         text = text[:-1].rstrip(" .-")
     if not text:
-        raise Problem("Please give the job a name, such as: job new \"Smith Street garage\"", 2)
+        raise Problem("Please give the job a name, like Smith Street garage.", 2)
     return text
 
 
+# Arabic and Urdu keyboards type the same letter, or the same number, as different characters: yeh, kaf, heh and the digits.
+SAME = str.maketrans({"\u064a": "\u06cc", "\u0649": "\u06cc", "\u0643": "\u06a9", "\u0647": "\u06c1", "\u06be": "\u06c1", **{chr(base + n): str(n) for base in (0x0660, 0x06F0) for n in range(10)}})
+
+
 def words(text):
-    """What counts when comparing names: letters and digits, without case or accents."""
+    """What counts when comparing names: letters and digits, without case or accents, whichever keyboard typed them."""
     plain = "".join(c for c in unicodedata.normalize("NFKD", text).casefold() if not unicodedata.combining(c))
-    return re.findall(r"[^\W_]+", plain)
+    return re.findall(r"[^\W_]+", plain.translate(SAME))
 
 
 def names():
@@ -89,7 +100,7 @@ def find(text):
     import difflib
     spellings = {piece: job for job in jobs for piece in (*words(job), " ".join(words(job)))}
     near = difflib.get_close_matches(" ".join(asked), spellings, 1, 0.7)
-    hint = f" Did you mean {spellings[near[0]]}?" if near else " See them all with: job list" if jobs else ""
+    hint = f" Did you mean {spellings[near[0]]}?" if near else f" The jobs are: {', '.join(sorted(jobs))}." if 0 < len(jobs) <= 6 else ""
     raise Problem(f"There is no job called “{text.strip()}”.{hint}")
 
 
@@ -100,9 +111,9 @@ def current():
     except (OSError, UnicodeDecodeError):
         name = ""
     if not name:
-        raise Problem("No job is open yet. Open one with: job open NAME")
+        raise Problem("No job is open yet. Open one first, or start a new one.")
     if name not in names():
-        raise Problem(f"The last job, {name}, is no longer in the Jobs folder. Open another with: job open NAME")
+        raise Problem(f"The last job, {name}, is no longer in the Jobs folder. Open another one.")
     return name
 
 
@@ -151,15 +162,19 @@ def new(text):
     name = safe_name(text)
     same = [job for job in names() if words(job) == words(name) and (words(name) or job == name)]
     if same:
-        raise Problem(f"There is already a job called {same[0]}. Open it with: job open \"{same[0]}\"")
-    for folder in FOLDERS:
-        os.makedirs(os.path.join(place(name), folder), exist_ok=True)
+        raise Problem(f"There is already a job called {same[0]}. Open that one, or choose another name.")
+    os.makedirs(root(), exist_ok=True)
+    os.mkdir(place(name))
     try:
+        for folder in FOLDERS:
+            os.mkdir(os.path.join(place(name), folder))
         with open(os.path.join(place(name), "Notes.md"), "x", encoding="utf-8") as f:
             f.write(f"# {name}\n\nStarted {time.strftime('%Y-%m-%d')}.\n\n")
-    except FileExistsError:
-        pass
-    make_current(name)
+        make_current(name)
+    except OSError:
+        import shutil
+        shutil.rmtree(place(name), ignore_errors=True)      # half a job is in the way of the next try
+        raise
     return name
 
 
@@ -179,7 +194,7 @@ def show(path):
 def note(text, name):
     text = "\n".join(line.rstrip() for line in text.strip().splitlines())
     if not text:
-        raise Problem("What should the note say? Type: job note \"called about the lap length\"", 2)
+        raise Problem("What should the note say?", 2)
     path = os.path.join(place(name), "Notes.md")
     line = f"- {time.strftime('%Y-%m-%d %-I:%M %p')}: " + text.replace("\n", "\n  ") + "\n"
     with open(path, "a+b") as f:
@@ -222,7 +237,8 @@ def date_in_photo(path):
 def day_taken(path):
     """2026-12-25, from the photo itself, else from its name, else from the file's date."""
     named = re.search(r"(?<!\d)(20\d\d)[-_.]?([01]\d)[-_.]?([0-3]\d)(?!\d)", os.path.basename(path))
-    for found in (date_in_photo(path), named and tuple(map(int, named.groups()))):
+    video = os.path.splitext(path)[1].lower() in (".mp4", ".mov")       # has no Exif, and looking for it reads all of it
+    for found in (not video and date_in_photo(path), named and tuple(map(int, named.groups()))):
         if found and 1990 <= found[0] <= time.localtime().tm_year + 1:
             try:
                 time.strptime("%d-%d-%d" % found, "%Y-%m-%d")
@@ -238,14 +254,17 @@ def copy_in(source, folder):
     import shutil
     os.makedirs(folder, exist_ok=True)
     stem, ending = os.path.splitext(os.path.basename(source))
+    # A browser or phone calls a second copy "IMG_1 (1).jpg". Those are the same photo, not two.
+    plain = lambda name: re.sub(r" ?\(\d+\)$", "", os.path.splitext(name)[0]) + os.path.splitext(name)[1].lower()
+    with os.scandir(folder) as entries:
+        if any(plain(e.name) == plain(stem + ending) and e.is_file() and filecmp.cmp(source, e.path, shallow=False) for e in entries):
+            return False
     number, target = 1, os.path.join(folder, stem + ending)
     while True:
         try:
             out = open(target, "xb")
             break
-        except FileExistsError:
-            if os.path.isfile(target) and filecmp.cmp(source, target, shallow=False):
-                return False
+        except FileExistsError:             # another file with this name
             number += 1
             target = os.path.join(folder, f"{stem} ({number}){ending}")
     try:
@@ -257,6 +276,19 @@ def copy_in(source, folder):
         os.unlink(target)
         raise
     return True
+
+
+def folder_for(source):
+    """Where a file belongs: by what its name says it is, else by its kind. "" is the job's own folder."""
+    stem, ending = os.path.splitext(os.path.basename(source))
+    folder = PLACES.get(ending[1:].lower(), "")
+    if folder in ("Drawings", "Calcs", "Letters"):
+        named = words(stem)
+        if {"quote", "quotes", "quotation"} & set(named):
+            return "Quotes"
+        if named[:2] == ["site", "check"]:      # the name that the site command gives its page
+            return "Calcs"
+    return os.path.join(folder, day_taken(source)) if folder == "Photos" else folder
 
 
 def files_in(path):
@@ -287,18 +319,16 @@ def add(paths, name, to=None):
         if os.path.realpath(source).startswith(inside):
             there += 1
             continue
-        ending = os.path.splitext(source)[1][1:].lower()
-        folder = to or PLACES.get(ending, "")
         try:
-            if folder == "Photos" and ending in PHOTOS:
-                folder = os.path.join(folder, day_taken(source))
+            photo = os.path.splitext(source)[1][1:].lower() in PHOTOS
+            folder = folder_for(source) if not to or (to == "Photos" and photo) else to
             if copy_in(source, os.path.join(job, folder)):
                 added[folder] = added.get(folder, 0) + 1
             else:
                 there += 1
         except OSError as error:
             done = sum(added.values())
-            raise Problem(f"{os.path.basename(source)} was not copied: {error.strerror}. {done or 'No'} file{'s were' if done != 1 else ' was'} added before that.") from None
+            raise Problem(f"{os.path.basename(source)} was not copied: {trouble(error)}. {done or 'No'} file{'s were' if done != 1 else ' was'} added before that.") from None
     return added, there
 
 
@@ -343,7 +373,7 @@ def run(argv):
         elif jobs:
             print("\n".join(f"{'>' if j['current'] else ' '} {j['name']}" for j in jobs))
         else:
-            print("There are no jobs yet. Start one with: job new \"Smith Street garage\"", file=sys.stderr)
+            print("There are no jobs yet.", file=sys.stderr)
     elif command == "new":
         name = new(text)
         print(place(name))
@@ -383,5 +413,5 @@ def main(argv):
         print(problem, file=sys.stderr)
         return problem.code
     except OSError as error:
-        print(f"That did not work: {error.strerror or error}{f' ({error.filename})' if error.filename else ''}.", file=sys.stderr)
+        print(f"That did not work: {trouble(error)}{f' ({error.filename})' if error.filename else ''}.", file=sys.stderr)
         return 1

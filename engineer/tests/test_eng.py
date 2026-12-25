@@ -47,6 +47,10 @@ CASES = [line.split(" => ") for line in """
 25'-0" - 12'-6 1/2" => 12'-5 1/2"
 12' - 6' => 6'-0"
 12' minus 6" => 11'-6"
+10' - 18" => 8'-6"
+9' - 37" => 5'-11"
+10'-18" => 8'-6"
+10.5' - 6" => 10'-0"
 12 ft - 3 ft 6 in => 8'-6"
 5 ft - 3 in => 4'-9"
 -12'-6" + 1' => -11'-6"
@@ -163,6 +167,25 @@ log(1000) => 3
 12 in * (24 in)^3 / 12 => 13,824 in⁴
 100 kip / (12 in * 12 in) => 0.694444 ksi
 1000 lb/2 ft => 500 lb/ft
+100 kips/4/12 in2 in ksi => 2.08333 ksi
+36 k/4/12 in => 0.75 kip/in
+2400 lb/2/16 in => 75 lb/in
+120 kips / 6 / 2 in^2 in ksi => 10 ksi
+2400 lb divided by 2 divided by 16 inches => 75 lb/in
+10 kips * 3 / 8 in => 3.75 kip/in
+2 * 3/8 in => 3/4"
+12 ft / 1/2 in => 288
+100 kips / 3/8 in => 266.667 kip/in
+5 lb per 1/2 in => 10 lb/in
+$500/20 ft => $25.00/ft
+2 klf x 20 ft x 1.6 => 64 kip
+1.6 x 2 klf x 20 ft => 64 kip
+4 ksi x 12 in x 12 in x 0.85 => 489.6 kip
+50 plf x 10 ft x 4 => 2,000 lb
+100 kips / 12x12 in => 0.694444 ksi
+100 kips divided by 12 by 12 inches => 0.694444 ksi
+20 ft / 2 x 30 ft => 300 ft²
+4,800 sqft * $12.50/sqft => $60,000.00
 100 kN / (2 m * 3 m) => 16.6667 kPa
 500 gal / 10 min => 50 gal/min
 0.04 in * 2 * 60 ksi => 4.8 kip/in
@@ -177,6 +200,20 @@ sqrt(40 kips / 3 ksf) in ft => 3.65148 ft
 0.02 ft/ft slope => 2% = 1.146°
 6 in in 20 ft slope => 2.5% = 1.432°
 2% grade over 150 ft => 3'-0"
+100 psf over 20 by 30 feet => 60,000 lb
+50 psi over 144 in^2 => 7,200 lb
+100 kips over 12 by 12 in => 0.694444 ksi
+1/4 in per ft x 40 ft => 10"
+40 ft x 1/4 in/ft => 10"
+0.02 ft/ft x 150 ft => 3'-0"
+1/4" per ft over 40 ft => 10"
+3:1 slope => 33.33% = 18.43°
+three to one slope => 33.33% = 18.43°
+2 to 1 slope => 50% = 26.57°
+two to one slope in degrees => 26.5651°
+1 1/2 to 1 slope => 66.67% = 33.69°
+3 ft to 1 ft slope => 33.33% = 18.43°
+1 on 3 slope => 33.33% = 18.43°
 2% of 150 ft => 3'-0"
 2% slope => 2% = 1.146°
 4:12 pitch => 33.33% = 18.43°
@@ -194,6 +231,9 @@ perimeter of 12 in x 18 in => 5'-0"
 circumference of 24 inch diameter => 6.28319 ft
 volume of 4 ft diameter x 10 ft => 125.664 ft³
 volume of 2 ft x 3 ft x 4 ft => 24 ft³
+volume of a 10 ft tall 4 ft round tank in gallons => 940.03 gal
+volume of a 10 ft deep 3 ft round shaft in yards => 2.61799 yd³
+volume of a 10 ft tall 4 ft wide round tank => 125.664 ft³
 20x30 by 6 inch slab in yards => 11.11 yd³
 concrete 20ft x 30ft x 6in => 11.11 yd³
 concrete 20ft x 30ft x 6in waste 10% => 12.22 yd³ with 10% waste
@@ -201,6 +241,20 @@ concrete 27 ft x 10 ft x 1 ft in cubic feet => 270 ft³
 how much concrete for a 20x30x6in slab with 10% waste => 12.22 yd³ with 10% waste
 what volume of concrete is in a 10 by 10 by 1 slab => 3.704 yd³
 how many yards of concrete for a 24 inch diameter pier 10 ft deep => 1.164 yd³
+concrete for a 4 inch slab 20 by 30 feet => 7.407 yd³
+6 inch slab 20 by 30 feet in yards => 11.11 yd³
+concrete for a 4 inch thick slab 20 by 30 => 7.407 yd³
+concrete 6" 20x30 => 11.11 yd³
+concrete 20' x 30' x 6 => 11.11 yd³
+concrete 20 x 30 ft x 6 in => 11.11 yd³
+concrete slab length 20 width 30 thickness 6 in => 11.11 yd³
+concrete wall 40 long 10 high 8 thick => 9.877 yd³
+concrete wall 40 ft long 10 ft high 8 in thick => 9.877 yd³
+concrete 12 x 12 in column 10 ft tall => 0.3704 yd³
+concrete 12 ft deep 24 in round pier => 1.396 yd³
+concrete 10 ft x 24 in round pier => 1.164 yd³
+wrap 12 ft tall 24 in round column 2 plies => 150.8 ft² of fabric
+wrap 12 in x 12 in x 10 ft tall 2 plies 6 in lap => 90 ft² of fabric
 wrap column 11.5in x 11.5in h=24ft plies=2 => 184 ft² of fabric
 wrap 12 in x 12 in column 10 ft tall 2 plies 6 in lap => 90 ft² of fabric
 wrap 24" dia x 12' 2 plies => 150.8 ft² of fabric
@@ -223,6 +277,8 @@ REFUSED = """
 5 ft + 3 psi | 12 ft + 6 | 10-15 ft | 5 ft in psi | 5000 in psi | 1/0 | 1 kip/0 ft | sqrt(-4) | sqrt(5000 psi) | tan(90) | 10^400 | 9**9**9**9 ft | sin(5 ft) | 2^(3 ft) | #12 | #2 | area of 12 x 18
 20x30x6 in | concrete 12x12x10ft | concrete 1ft x 1ft x 1ft waste 500% | wrap column 12in x 12in h=10ft lap=100in | wrap column 12in x 12in h=10ft plies=1.5 | dewpoint 75F 0% | dewpoint 75F 140%
 dewpoint 200F 50% | shape HSS6x6 | 30 ft is what percent of 20 psi | asin(2)
+100 kips/3/8 in | 100 psf x 20 ft x 1.6 | 100 psf x 20 x 30 ft | 500 lb / 2 ft x 3 ft | 100 kips / 12 in x 12 in | 36 kips / 4 x 0.31 in2 | 10 ft/s + 5 s | 88 ft/s in seconds | 3 seconds in ft/s | 10 ft/s2 + 5
+concrete 4 in x 20 x 30 ft | concrete 24 in x 12 in x 10 | concrete column 12 x 24 x 10 | concrete 24 round pier 10 ft deep | concrete beam 12 in wide 24 in deep 20 long | volume of a 6 in thick pad 20 by 30 ft
 """.replace("\n", " | ").strip(" |").split(" | ")
 
 # not sums: these go to Jarvis
@@ -300,9 +356,36 @@ class Reading(unittest.TestCase):
                             ("75F + 5F", "as a change"), ("sin(30)", "as degrees"), ("5 K in kN", "as kips"), ("2 tons in lb", "short ton"), ("72,000 + 15%", "15% of 72,000"),
                             ("concrete 10x10x1", "If the 1 is inches"), ("20x30 by 6 inch slab", "20 and 30 as feet"), ("2:1 slope", "2 horizontal to 1 vertical"), ("-3^2", "−(3²)"),
                             ("twelve foot six", "as inches"), ("1/2(3+4)", "from left to right"), ("5 bar", "pressure"), ("area of a 24 inch circle", "as the diameter"), ("3/8 in mm", "as inches"),
-                            ("log(5)", "base 10"), ("wrap column 12in x 12in h=10ft", "No lap"), ("concrete 1ft x 1ft x 1ft", "No waste"), ("75 degrees", "as an angle")):
+                            ("log(5)", "base 10"), ("3 to 1 slope", "3 horizontal to 1 vertical"), ("concrete 20' x 30' x 6", "If the 6 is feet, it is 133.3 yd³"), ("4 inch slab 20 by 30", "20 and 30 as feet"),
+                            ("2 klf x 20 ft x 1.6", "1.6 as a plain number"), ("100 kips / 3/8 in", "3/8 as one number"), ("100 kips / 12 in x 12", "from left to right"), ("wrap column 12in x 12in h=10ft", "No lap"), ("concrete 1ft x 1ft x 1ft", "No waste"), ("75 degrees", "as an angle")):
             with self.subTest(text):
                 self.assertIn(words, " ".join(answer(text).notes))
+
+    def test_two_ways_to_read_it_are_both_given_and_both_work(self):
+        for text, a, b in (("500 lb / 2 ft x 3 ft", "83.3333 psf", "750 lb"), ("36 kips / 4 x 0.31 in2", "29.0323 ksi", "2.79 kip·in²")):
+            with self.assertRaises(Refused) as caught:
+                answer(text)
+            offered = str(caught.exception).split("Type ")[1].rstrip(".").split(", or ")
+            self.assertEqual([answer(way).answer for way in offered], [a, b])
+
+    def test_a_load_never_turns_into_another_quantity(self):
+        """With x a bare number may be left as a factor or asked about, but it never gets a unit beside a load."""
+        random.seed(3)
+        for _ in range(400):
+            parts = [random.choice(("100 psf", "2 klf", "4 ksi", "10 kips", "150 pcf", "$12/sf", "1/4 in/ft"))] + random.choices(("20 ft", "12 in"), k=random.randint(1, 3)) + random.choices(("1.6", "30"), k=random.randint(1, 2))
+            random.shuffle(parts)
+            try:
+                found = evaluate(tokens(" x ".join(parts)), [])
+            except Refused:
+                continue
+            plain = evaluate(tokens(" * ".join(parts)), [])
+            self.assertEqual(found.dim, plain.dim, parts)
+            self.assertAlmostEqual(found.value / plain.value, 1, places=9, msg=parts)
+
+    def test_slab_sizes_in_any_order(self):
+        for text in ("4 in thick, 20 ft wide, 30 ft long", "30 ft long 20 ft wide 4 in thick", "20 ft x 30 ft x 4 in", "4 in x 20 ft x 30 ft", "20 x 30 ft x 4 in", "20 ft by 30 slab 4 inches deep", "4 inch slab 20 ft x 30",
+                     "thickness 4 in 20 x 30", "20 ft length x 30 ft width x 4 in thickness", "20 by 30 thickness 4", "20 x 30 4 thick"):
+            self.assertEqual(answer("concrete " + text).answer, "7.407 yd³", text)
 
     def test_asks_for_the_shape_of_a_column(self):
         with self.assertRaisesRegex(Unclear, "24 in column round or square"):
@@ -320,7 +403,7 @@ class Reading(unittest.TestCase):
     def test_nothing_crashes(self):
         random.seed(7)
         pieces = "12 6 1/2 3.5 0 ' \" - + * / ^ ( ) x by of in to ft inches psi kips lb k F C % $ # @ : = , . and a half sqrt sin pi slope grade concrete slab wrap plies lap h bar dew point " \
-                 "area diameter volume waste truck W8x31 per square cubic degrees how many five hundred add from is what percent اردو surface".split()
+                 "area diameter volume waste truck deep tall thick wide long round over W8x31 per square cubic degrees how many five hundred add from is what percent اردو surface".split()
         for _ in range(6000):
             text = " ".join(random.choice(pieces) for _ in range(random.randint(1, 8)))
             try:

@@ -1,5 +1,6 @@
 """site: one page of public data about a building site, from free US government services."""
 import datetime
+import gzip
 import hashlib
 import http.client
 import json
@@ -12,6 +13,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 
 from . import jobs
 from .jobs import Problem
@@ -46,7 +48,9 @@ SETTINGS = {"risk": "II", "soil": "Default", "air": "45-95", "humidity": "90", "
 AGENT = "hydro-site/1.0 (site data page for engineers)"
 DAY = 86400
 UNREADABLE = (OSError, ValueError, LookupError, TypeError, AttributeError)
-WAIT = 40           # seconds for all the services together. Most need 5; elevation has taken 14 and the forecast 20.
+WAIT = 40           # seconds for all the services together. Most need 5, elevation has taken 14.
+LONGER = {"FRP weather": 55}            # two requests, one after the other. On a slow connection they took 45 s. Jarvis waits 120 for the whole run.
+AGAIN = ". Run the site check again in a minute: the rest is saved, so it is quick"
 
 
 class NoData(Exception):
@@ -98,13 +102,14 @@ def today():
 
 def fetch(url, data=None):
     """One request. A busy service gets a second try."""
-    request = urllib.request.Request(url, data.encode() if data else None, {"User-Agent": AGENT, "Accept": "application/geo+json, application/json, text/csv, */*"})
+    request = urllib.request.Request(url, data.encode() if data else None, {"User-Agent": AGENT, "Accept": "application/geo+json, application/json, text/csv, */*", "Accept-Encoding": "gzip"})
     began = time.monotonic()
     for attempt in (1, 2):
         try:
             with urllib.request.urlopen(request, timeout=35) as reply:
-                return reply.read(8 << 20).decode("utf-8", "replace")
-        except (OSError, http.client.HTTPException) as error:
+                body = reply.read(8 << 20)
+                return (gzip.decompress(body) if reply.headers["Content-Encoding"] == "gzip" else body).decode("utf-8", "replace")
+        except (OSError, EOFError, zlib.error, http.client.HTTPException) as error:
             if isinstance(error, urllib.error.HTTPError) and error.code < 500:
                 raise
             if attempt == 2 or time.monotonic() - began > 20:
@@ -169,11 +174,19 @@ def locate(text, fresh=False):
 
 # ---- What each agency says. Each returns rows of (label, value), the date of the data, and an optional note.
 
+def flood_level(zone, field):
+    """A height or depth from FEMA in feet, or None. Most maps are in feet, but Puerto Rico's are in meters."""
+    value, unit = zone.get(field), {"Feet": 1, "Meters": 1 / 0.3048, "Centimeters": 1 / 30.48}.get(zone.get("LEN_UNIT"))
+    if value is None or value < -9000:
+        return None
+    return feet_text(value * unit) if unit else f"{value:g}, but FEMA does not say in what unit"
+
+
 def flood(site):
     base = "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/{}/query"
     point = {"geometry": f"{site.lon},{site.lat}", "geometryType": "esriGeometryPoint", "inSR": 4326, "returnGeometry": "false", "f": "json"}
     attributes = lambda reply: [f["attributes"] for f in reply["features"]]
-    zones, day = site.ask("flood", query(base.format(28), outFields="FLD_ZONE,ZONE_SUBTY,STATIC_BFE", **point), attributes)
+    zones, day = site.ask("flood", query(base.format(28), outFields="FLD_ZONE,ZONE_SUBTY,STATIC_BFE,V_DATUM,DEPTH,LEN_UNIT", **point), attributes)
     if not zones:
         raise NoData("FEMA has no digital flood map for this point")
     rows = []
@@ -184,8 +197,12 @@ def flood(site):
         else:
             meaning = "risk not studied" if name == "D" else ""
         rows.append(("Flood zone", f"{name}" + "".join(f": {t}" if i == 0 else f" ({t})" for i, t in enumerate(filter(None, (meaning, kind))))))
-        if (zone.get("STATIC_BFE") or -9999) > -9000:
-            rows.append(("Base flood elevation", feet_text(zone["STATIC_BFE"])))
+        if zone.get("STATIC_BFE") and (level := flood_level(zone, "STATIC_BFE")):
+            datum = re.sub(r"(?<=VD)(?=\d)", " ", zone.get("V_DATUM") or "")
+            datum = datum if re.search(r"[A-Z]{3}", datum) else "datum not given"
+            rows.append(("Base flood elevation", f"{level}, {datum}" + ("" if datum == "NAVD 88" else ". Do not subtract the ground elevation below: it may be measured from another zero level")))
+        if name == "AO" and zone.get("DEPTH") and (depth := flood_level(zone, "DEPTH")):
+            rows.append(("Flood depth", f"{depth} above the ground, on average"))
     dated = f"read {day}"
     try:
         panel = site.ask("floodmap", query(base.format(3), outFields="FIRM_PAN,EFF_DATE", **point), attributes)[0][0]
@@ -203,8 +220,9 @@ def seismic(site):
         raise NoData("USGS has no ASCE 7-22 values for this place")
     pick = lambda *names: ", ".join(f"{label} {d[key]}" for label, key in names if d.get(key) is not None)
     soil = "Default (soil not known)" if site.settings["soil"] == "Default" else site.settings["soil"]
-    return [("Assumed", f"Risk Category {site.settings['risk']}, Site Class {soil}"), ("Seismic Design Category", str(d["sdc"])), ("Design values", pick(("SDS", "sds"), ("SD1", "sd1"), ("TL (s)", "tl"))),
-            ("Mapped values", pick(("SS", "ss"), ("S1", "s1"), ("SMS", "sms"), ("SM1", "sm1"), ("PGAM", "pgam")))], f"ASCE 7-22, read {day}", "Accelerations in g. USGS calls this service provisional."
+    return [("Assumed", f"Risk Category {site.settings['risk']}, Site Class {soil}"), ("Seismic Design Category", str(d["sdc"])), ("SDS and SD1, to check", pick(("SDS", "sds"), ("SD1", "sd1"))),
+            ("Mapped", pick(("SS", "ss"), ("S1", "s1"), ("TL (s)", "tl"))), ("Adjusted for site class", pick(("SMS", "sms"), ("SM1", "sm1"), ("PGAM", "pgam")))], \
+        f"ASCE 7-22, read {day}", "Accelerations in g. USGS calls this service provisional. Your code may use another edition, such as ASCE 7-16."
 
 
 def rain(site):
@@ -384,7 +402,7 @@ SECTIONS = [
 
 def gather(site):
     """Ask every service at once. Returns a list of sections; one that fails says so."""
-    found = [{"title": title, "source": source, "link": link, "rows": [], "date": "", "note": "", "problem": "no answer in time"} for title, _, source, link in SECTIONS]
+    found = [{"title": title, "source": source, "link": link, "rows": [], "date": "", "note": "", "problem": "no answer in time" + AGAIN} for title, _, source, link in SECTIONS]
 
     def ask(section, function):
         try:
@@ -393,18 +411,18 @@ def gather(site):
         except NoData as reason:
             section["problem"] = str(reason)
         except urllib.error.HTTPError as error:
-            section["problem"] = f"the service answered with error {error.code}"
+            section["problem"] = f"the service answered with error {error.code}" + AGAIN * (error.code >= 500)
         except OSError:
-            section["problem"] = "the service did not answer"
+            section["problem"] = "the service did not answer" + AGAIN
         except (*UNREADABLE, StopIteration):
             section["problem"] = "the service sent something I cannot read"
 
     threads = [threading.Thread(target=ask, args=(section, function), daemon=True) for section, (_, function, _, _) in zip(found, SECTIONS)]
     for thread in threads:
         thread.start()
-    end = time.monotonic() + WAIT
-    for thread in threads:
-        thread.join(max(0, end - time.monotonic()))
+    began = time.monotonic()
+    for section, thread in zip(found, threads):
+        thread.join(max(0, began + LONGER.get(section["title"], WAIT) - time.monotonic()))
     return [dict(section) for section in found]
 
 
@@ -447,7 +465,7 @@ def run(argv):
     settings = settings_from(known)
     job = jobs.chosen(known["job"]) if "job" in known else None
     lat, lon, address = locate(text, "fresh" in known)
-    print("Asking FEMA, USGS, NOAA and USDA about this point. This can take half a minute.", file=sys.stderr)
+    print("Asking FEMA, USGS, NOAA and USDA about this point. This can take a minute.", file=sys.stderr)
     sections = gather(Site(lat, lon, settings, "fresh" in known))
     missing = [s for s in sections if s["problem"]]
     if len(missing) == len(sections):
@@ -476,7 +494,7 @@ def main(argv):
         print(problem, file=sys.stderr)
         code = problem.code
     except OSError as error:
-        print(f"That did not work: {error.strerror or error}{f' ({error.filename})' if error.filename else ''}.", file=sys.stderr)
+        print(f"That did not work: {jobs.trouble(error)}{f' ({error.filename})' if error.filename else ''}.", file=sys.stderr)
         code = 1
     except KeyboardInterrupt:
         code = 130

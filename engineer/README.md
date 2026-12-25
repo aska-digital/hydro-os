@@ -22,7 +22,7 @@ guessing. Shape properties are computed from the plate sizes in FreeCAD's list, 
     job new "Elm Street bridge"      folders for Drawings, Photos, Quotes, Calcs, Letters, and Notes.md
     job open elm                     any part of the name will do
     job note measured the crack      a line with the date and time
-    job add plan.pdf IMG_1.jpg       copies in: photos go by the day they were taken
+    job add plan.pdf IMG_1.jpg       copies in: photos by the day they were taken, "... quote ..." to Quotes
     job list | current | path
 
 It copies and never moves, deletes or writes over a file. Jobs live in `~/Jobs`.
@@ -52,5 +52,5 @@ point, slopes), `calc` (the eng command), `jobs`, `site`, and `page` (the site c
 
     python3 -m unittest discover -s tests
 
-About 6 seconds, no internet. Units are checked against their definitions, `job` runs in a temporary
+About 10 seconds, no internet. Units are checked against their definitions, `job` runs in a temporary
 home, and `site` reads replies saved from the real services for a state capitol (`tests/replies`).

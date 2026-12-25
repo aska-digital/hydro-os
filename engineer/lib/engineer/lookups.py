@@ -6,7 +6,7 @@ nominal bar sizes, which are what a bar's number means.
 """
 import math
 
-from .reader import FEET, Quantity, Reader, Refused, Unclear
+from .reader import FEET, Quantity, Reader, Refused, Unclear, is_bare
 from .units import ANGLE, AREA, LENGTH, NONE, TEMPERATURE, UNITS, VOLUME, kind, number, speak, write
 
 INCHES, INCH, YARD3 = UNITS["in"], UNITS["in"].size, UNITS["cy"].size
@@ -18,11 +18,10 @@ class Answer:
 
 
 def is_size(q):
-    return q.dim in (LENGTH, NONE) and not q.how
+    return q.dim == LENGTH or is_bare(q)
 
 
-def is_plain(q):
-    return q.dim == NONE and not q.how
+is_plain = is_bare
 
 
 def is_share(q):
@@ -37,16 +36,19 @@ class Items(Reader):
     """Reads sizes with labels in any order: 12 in x 12 in, 10 ft tall, h=10ft, 2 plies, lap 6 in."""
 
     def scan(self, labels, ignore):
+        """Also keeps every amount in the order typed, those joined with x, and the one that stands before "round"."""
         sizes, named, last, chained = [], {}, None, False
+        self.order, self.joined, self.across = [], [], None
         while not self.done():
             token = self.peek()
             if token.value in labels and not (token.value in UNITS and not self.next_is("=", ahead=1)):
                 self.at += 1
                 name, fits = labels[token.value]
                 last_fits = last is not None and fits(last)
-                if self.take("=") or not last_fits or chained and self.comes(fits):
+                if self.take("=") or not last_fits or chained and self.comes(fits, labels):
                     self.take("of", "at", "is")
                     value = self.quantity() if self.starts() else self.lost()
+                    self.order.append(value)
                 else:
                     value = last
                     sizes.remove(last)
@@ -56,14 +58,19 @@ class Items(Reader):
             elif self.starts():
                 last = self.quantity()
                 sizes.append(last)
+                self.order.append(last)
                 chained = False
             elif self.next_is("x", "by") and (sizes or named):
                 self.at += 1
                 last = self.quantity() if self.starts() else self.lost()
                 sizes.append(last)
+                self.joined += [self.order[-1], last]
+                self.order.append(last)
                 chained = True
             elif token.value in ignore or token.value == ",":
                 self.at += 1
+                if token.value in ROUND and last and not chained:
+                    self.across = last
                 last = last if token.value == "square" else None
             else:
                 self.lost()
@@ -72,11 +79,11 @@ class Items(Reader):
     def starts(self):
         return self.peek().kind == "n" or self.next_is("a", "an") and self.unit_starts(1)
 
-    def comes(self, fits):
-        """Is the next thing a quantity of the right kind? Looks without moving."""
+    def comes(self, fits, labels):
+        """Is the next thing a quantity of the right kind, without a label of its own? Looks without moving."""
         at, notes = self.at, len(self.notes)
         try:
-            return self.starts() and fits(self.quantity())
+            return self.starts() and fits(self.quantity()) and self.peek().value not in labels
         except (Unclear, Refused):
             return False
         finally:
@@ -87,24 +94,39 @@ class Items(Reader):
 GLUE = {"of", "a", "an", "the", "is", "in", "for", "with", "and", "at", "i", "do", "need", "are", "to", "much", "how", "what", "does", "it", "will", "take", "+"}
 SHAPES = {"slab", "footing", "footings", "wall", "column", "beam", "pier", "caisson", "pad", "sidewalk", "driveway", "rectangle", "rectangular", "square", "pipe",
           "circle", "circular", "round", "cylinder", "tank", "trench", "hole", "room", "section", "box", "shaft", "pile", "opening", "duct", "cross", "sectional", "plate"}
+UPRIGHT = {"column", "beam", "pier", "caisson", "pile", "shaft"}
 ROUND = {"circle", "circular", "round", "cylinder", "pipe"}
-ADJECTIVES = {"tall", "high", "deep", "long", "thick", "wide", "thickness", "depth", "height", "length", "width"}
 ACROSS = {**dict.fromkeys(("diameter", "dia", "diam"), ("diameter", is_size)), "radius": ("radius", is_size)}
+SIDES = {"thick": "thick", "thickness": "thick", "deep": "deep", "depth": "deep", "tall": "tall", "high": "tall", "height": "tall", "long": "long", "length": "long", "wide": "wide", "width": "wide"}
+SIDE_LABELS = {word: (name, is_size) for word, name in SIDES.items()}
+
+
+def across_at(reader, sizes, words):
+    """Which size is the diameter: the one said to be round, the 24 in of a 10 ft x 24 in round pier, or the first."""
+    if reader.across in sizes:
+        return sizes.index(reader.across)
+    return -1 if words & UPRIGHT and sizes[0].unit is FEET and sizes[-1].unit is INCHES else 0
 
 
 def circle(reader, sizes, named, words):
-    """The diameter, if this is a round shape. Takes it out of the sizes."""
+    """The diameter, if this is a round shape. Takes it out of the sizes. Its unit must be said: a 24 pier 10 ft deep is not 24 ft."""
     if "radius" in named:
-        radius = reader.fill_lengths([named["radius"], *sizes])[0]
+        radius = reader.fill_lengths([named["radius"]])[0]
         return Quantity(2 * radius.value, LENGTH, radius.parts, f"2 × {radius.text}", 1, unit=radius.unit)
     if "diameter" in named:
-        return reader.fill_lengths([named["diameter"], *sizes])[0]
-    if words & ROUND and sizes:
-        across = reader.fill_lengths(sizes)[0]
+        return reader.fill_lengths([named["diameter"]])[0]
+    if words & ROUND and (sizes or "wide" in named):
+        across = named.pop("wide") if "wide" in named else sizes.pop(across_at(reader, sizes, words))
+        across = reader.fill_lengths([across])[0]
         reader.note(f"Read {across.text} as the diameter.")
-        del sizes[0]
         return across
     return None
+
+
+def sides(reader, sizes, named):
+    """The sizes and the labelled sides, in the order typed."""
+    kept = sizes + [named[name] for name in set(SIDES.values()) & named.keys()]
+    return [q for q in reader.order if q in kept]
 
 
 def round_area(reader, across):
@@ -115,11 +137,12 @@ def round_area(reader, across):
 def geometry(given, notes, what):
     """area of 24 inch diameter, perimeter of 12 in x 18 in, volume of 4 ft diameter x 10 ft"""
     reader, words = Items(given, notes), {t.value for t in given}
-    sizes, named = reader.scan(ACROSS, GLUE | SHAPES | ADJECTIVES | {what})
-    if not all(map(is_size, sizes)) or not (sizes or named) or len(sizes) > 3 or len(sizes) == 1 and not (named or words & (ROUND | {"square"})):
+    sizes, named = reader.scan({**ACROSS, **SIDE_LABELS}, GLUE | SHAPES | {what})
+    count = len(sides(reader, sizes, named))
+    if not all(map(is_size, sizes)) or not (sizes or named) or count > 3 or count == 1 and not (named.keys() & {"diameter", "radius"} or words & (ROUND | {"square"})):
         raise Unclear(f"To get {'an' if what[0] == 'a' else 'a'} {what} I need the sizes, such as 12 in x 18 in or 24 in diameter.")
     across = circle(reader, sizes, named, words)
-    sizes = reader.fill_lengths(sizes)
+    sizes = reader.fill_lengths(sides(reader, sizes, named))
     if what in ("circumference", "perimeter") and across and not sizes:
         return Quantity(math.pi * across.value, LENGTH, across.parts, f"π × {across.within(1)}", 1)
     if what == "perimeter" and len(sizes) == 2:
@@ -139,41 +162,65 @@ def geometry(given, notes, what):
 
 # ---- Concrete
 
-def concrete_sizes(reader, sizes):
-    """Fill in missing units the way slabs are said: 20 x 30 by 6 inch is feet, feet, inches."""
-    if all(q.dim == NONE for q in sizes) and len(sizes) == 3:
-        *plan, last = sizes
-        inches = last.value >= 4
-        other = plan[0].value * plan[1].value * last.value * FEET.size ** 3 / (1 if inches else 12)
-        units = [FEET, FEET, INCHES if inches else FEET]
-        reader.note(f"Read {plan[0].text}, {plan[1].text} and {last.text} as {'feet, feet and inches' if inches else 'feet'}. "
-                    f"If the {last.text} is {'feet' if inches else 'inches'}, it is {write(other, UNITS['cy'], 4)}.")
-    elif len(sizes) == 3 and sizes[0].dim == sizes[1].dim == NONE and sizes[2].unit is INCHES:
-        units = [FEET, FEET, INCHES]
-        reader.note(f"Read {sizes[0].text} and {sizes[1].text} as feet.")
-    else:
-        return reader.fill_lengths(sizes)
-    return [Quantity(q.value * u.size, LENGTH, u.parts, f"{q.text} {u.symbol}", unit=u) if q.dim == NONE else q for q, u in zip(sizes, units)]
+def concrete_sizes(reader, sizes, named, words):
+    """Fill in missing units the way slabs are said: 20 x 30 by 6 inch, or 6 inch slab 20 x 30, is feet, feet and inches."""
+    def ask(q):
+        raise Refused(f"Please say the unit of {q.text}, such as {q.text} ft or {q.text} in.")
+
+    alone = [q for q in sizes if q not in reader.joined]
+    down = named.get("thick") or named.get("deep")
+    thick = named.get("thick") or (alone[0] if len(alone) == 1 else down or sizes[-1])
+    apart = alone == [thick]        # 4 inch slab, 20 x 30
+    side = thick in (named.get("long"), named.get("wide")) or thick is named.get("tall") and thick.unit is not INCHES
+    flat = not side and not words & UPRIGHT         # the last size can be the thickness of something lying down
+    a, b = (q for q in sizes if q is not thick)
+    unit, last = a.unit or b.unit or FEET, thick.unit
+    if is_bare(a) or is_bare(b):
+        q = a if is_bare(a) else b
+        if is_bare(a) and is_bare(b):
+            sure = flat and last in (None, INCHES)
+        elif unit.size < 0.1:           # 12 x 12 in column, 10 ft. In 4 in x 20 x 30 ft the 20 could be either.
+            sure = apart
+        else:
+            sure = q is not down and (apart or flat and last is not unit)
+        if not sure:
+            ask(q)
+    if is_bare(thick):
+        if not flat or (b.unit or unit) is not unit or thick.value >= 4 and unit is not FEET:
+            ask(thick)
+        last = INCHES if thick.value >= 4 else unit
+    given = {q: u for q, u in ((a, unit), (b, unit), (thick, last)) if is_bare(q)}
+    if not given:
+        return sizes
+    filled = [Quantity(q.value * given[q].size, LENGTH, given[q].parts, f"{q.text} {given[q].symbol}", unit=given[q]) if q in given else q for q in sizes]
+    texts, spoken = [q.text for q in given], [u.spoken for u in given.values()]
+    note = f"Read {', '.join(texts[:-1])}{' and ' if texts[1:] else ''}{texts[-1]} as {', '.join(spoken[:-1]) + ' and ' + spoken[-1] if len(set(spoken)) > 1 else spoken[0]}."
+    if thick in given and unit is FEET:
+        other = FEET if last is INCHES else INCHES
+        note += f" If the {thick.text} is {other.spoken}, it is {write(math.prod(q.value for q in filled) * other.size / last.size, UNITS['cy'], 4)}."
+    reader.note(note)
+    return filled
 
 
 def concrete(given, notes, target=None):
     reader, words = Items(given, notes), {t.value for t in given}
-    labels = {**ACROSS, **dict.fromkeys(("waste", "extra", "overage"), ("waste", is_share)), **dict.fromkeys(("truck", "trucks"), ("truck", lambda q: is_plain(q) or q.dim in (LENGTH, VOLUME)))}
-    ignore = GLUE | SHAPES | ADJECTIVES | {"concrete", "volume", "yard", "yards", "cubic", "many", "pour", "add", "plus"}
+    labels = {**ACROSS, **SIDE_LABELS, **dict.fromkeys(("waste", "extra", "overage"), ("waste", is_share)), **dict.fromkeys(("truck", "trucks"), ("truck", lambda q: is_plain(q) or q.dim in (LENGTH, VOLUME)))}
+    ignore = GLUE | SHAPES | {"concrete", "volume", "yard", "yards", "cubic", "many", "pour", "add", "plus"}
     sizes, named = reader.scan(labels, ignore)
     loose = [q for q in sizes if q.how == "percent"]
     if loose and "waste" not in named:
         named["waste"] = loose[0]
         reader.note(f"Read {loose[0].text} as waste.")
     sizes = [q for q in sizes if q.how != "percent"]
-    needed = 1 if named.keys() & {"diameter", "radius"} else 2 if words & ROUND and len(sizes) == 2 else 3
-    if len(sizes) != needed or not all(map(is_size, sizes)):
+    count = len(sides(reader, sizes, named))
+    needed = 1 if named.keys() & {"diameter", "radius"} else 2 if words & ROUND and count == 2 else 3
+    if count != needed or not all(map(is_size, sizes)):
         raise Unclear("For concrete I need three sizes, such as 20 ft x 30 ft x 6 in, or a diameter and a depth.")
-    across = circle(reader, sizes, named, words) if len(sizes) < 3 else None
+    across = circle(reader, sizes, named, words) if count < 3 else None
     if across:
-        volume = reader.multiply(round_area(reader, across), reader.fill_lengths(sizes)[0])
+        volume = reader.multiply(round_area(reader, across), reader.fill_lengths(sides(reader, sizes, named))[0])
     else:
-        a, b, c = concrete_sizes(reader, sizes)
+        a, b, c = concrete_sizes(reader, sides(reader, sizes, named), named, words)
         volume = reader.multiply(reader.multiply(a, b), c)
     waste = named["waste"].value if "waste" in named else 0
     if "waste" in named and named["waste"].how != "percent":
@@ -209,14 +256,14 @@ def wrap(given, notes):
     sizes, named = reader.scan(labels, ignore)
     is_round = bool(named.keys() & {"diameter", "radius"} or words & ROUND)
     if "height" not in named and len(sizes) == (1 if named.keys() & {"diameter", "radius"} else 2 if is_round else 3):
-        named["height"] = sizes.pop()
+        named["height"] = sizes.pop(-1 if len(sizes) != 2 else across_at(reader, sizes, words) - 1)
         reader.note(f"Read {named['height'].text} as the height.")
     if "square" in words and len(sizes) == 1:
         sizes *= 2
     if "height" in named and len(sizes) == 1 and not is_round and is_size(sizes[0]):
         raise Unclear(f"Is the {sizes[0].text} column round or square? Add one of those words.")
     if "height" not in named or not all(map(is_size, sizes)) or len(sizes) != (0 if named.keys() & {"diameter", "radius"} else 1 if is_round else 2):
-        raise Unclear("For a wrap I need the column and its height, such as: wrap column 12in x 12in h=10ft plies=2 lap=6in.")
+        raise Unclear("For a wrap I need the column and its height, such as: wrap column 12in x 12in h=10ft plies=2 lap=8in.")
     height = reader.fill_lengths([named["height"]])[0]
     plies, count = (named[k].value if k in named else 1 for k in ("plies", "count"))
     if plies != int(plies) or count != int(count) or not 1 <= plies <= 50 or count < 1:
@@ -240,7 +287,7 @@ def wrap(given, notes):
     if "plies" not in named:
         reader.note("No plies were given, so this is for 1 ply. Add plies=2 for two.")
     if not lap:
-        reader.note("No lap is included. Add it with lap=6in, from the product data sheet.")
+        reader.note("No lap is included. Add it with lap=8in, from the product data sheet.")
     reader.note("Flat geometry only: no waste, and rounded corners are not deducted.")
     return Answer(f"{write(fabric, UNITS['sf'], 4)} of fabric", f"That is {number(fabric / UNITS['sf'].size, 3)} square feet of fabric, for {number(plies)} {'plies' if plies > 1 else 'ply'}"
                   f"{'' if lap else ' with no lap'}.", lines, notes)
@@ -463,13 +510,21 @@ def dewpoint(given, notes):
 
 def is_slope(given):
     values = {t.value for t in given}
+    if "over" in values:            # 1/4 in per ft over 40 ft
+        reader = Reader(given[:[t.value for t in given].index("over")], [])
+        try:
+            rise = reader.quantity()
+            if reader.done() and rise.dim == NONE and rise.unit:
+                return True
+        except (Unclear, Refused):
+            pass
     return bool(values & {"slope", "grade", "pitch", "incline"}) or ":" in values and ("h" in values or "v" in values or "ramp" in values)
 
 
 def slope(given, notes):
     """2% grade over 150 ft, 4:12 pitch, 2H:1V, 3 ft in 150 ft slope. Returns (rise/run, length or None)."""
     keep = [t for t in given if t.value not in {"slope", "grade", "pitch", "incline", "roof", "ramp", "a", "an", "the", "of", "with", "side", "long", "at", "is"}]
-    reader = Reader(keep, notes)
+    reader = Items(keep, notes)
 
     def item():
         if reader.peek().kind == "n" and (reader.next_is(":", ahead=1) or reader.next_is("h", "v", ahead=1) and reader.next_is(":", ahead=2)):
@@ -478,21 +533,27 @@ def slope(given, notes):
             second, other = reader.take_number(), reader.take("h", "v")
             if not first.value or not second.value or bool(mark) != bool(other) or mark and mark.value == other.value:
                 reader.lost()
-            run, rise = first.value, second.value
             if not mark:
-                if first.value <= second.value:         # 4:12 roof, 1:12 ramp
-                    run, rise = second.value, first.value
-                back = math.degrees(math.atan(run / rise))
-                text = f"{number(run)} horizontal to {number(rise)} vertical"
-                if run != rise:
-                    reader.note(f"Read {first.raw}:{second.raw} as {text}. The other way round it is {number(back, 4)}°.")
-            elif mark.value == "v":
-                run, rise = rise, run
+                return unmarked(first.value, second.value, first.raw, second.raw, f"{first.raw}:{second.raw}")
+            run, rise = (first.value, second.value) if mark.value == "h" else (second.value, first.value)
             return Quantity(rise / run, text=f"{number(run)}H:{number(rise)}V", how="slope")
         q = reader.quantity()
         if q.dim == ANGLE:
             return Quantity(math.tan(q.value), text=q.text, how="slope")
+        at = reader.at
+        if is_size(q) and reader.take("to", "on") and reader.starts():           # 3 to 1, the same as 3:1
+            other = reader.quantity()
+            if is_size(other) and other.dim == q.dim and q.value and other.value:
+                return unmarked(q.value, other.value, q.text, other.text, f"{q.text} {reader.given[at].value} {other.text}")
+        reader.at = at
         return q
+
+    def unmarked(first, second, first_text, second_text, typed):
+        """3:1 does not say which is the rise. The longer is the run: 3:1 for earth, 4:12 for a roof, 1:12 for a ramp."""
+        (rise, rise_text), (run, run_text) = sorted(((first, first_text), (second, second_text)), key=lambda side: side[0])
+        if run != rise:
+            reader.note(f"Read {typed} as {run_text} horizontal to {rise_text} vertical. The other way round it is {number(math.degrees(math.atan(run / rise)), 4)}°.")
+        return Quantity(rise / run, text=f"{rise_text} in {run_text}", how="slope")
 
     if not keep:
         raise Unclear("Which slope? Type it like 2% grade, 4:12 pitch or 2H:1V.")
@@ -505,6 +566,6 @@ def slope(given, notes):
         if not second.value:
             raise Refused("That divides by zero.")
         return Quantity(first.value / second.value, text=f"{first.text} in {second.text}", how="slope"), None
-    if first.dim != NONE or not (first.how or first.text.count("/") == 1 or second is None and first.unit) or second is not None and second.dim != LENGTH:
+    if first.dim != NONE or not (first.how or first.text.count("/") == 1 or first.unit) or second is not None and second.dim != LENGTH:
         raise Unclear("Which slope? Type it like 2% grade, 4:12 pitch or 2H:1V.")
     return Quantity(first.value, text=first.text, how="slope"), second

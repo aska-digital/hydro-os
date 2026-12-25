@@ -1,6 +1,8 @@
 """site, against replies saved from the real services for a state capitol. No test uses the internet."""
 import contextlib
 import datetime
+import gzip
+import http.server
 import io
 import json
 import os
@@ -9,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.error
@@ -19,6 +22,7 @@ PART = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(PART, "lib"))
 from engineer import jobs, page, site  # noqa: E402
 
+FETCH = site.fetch
 SAVED = datetime.datetime(2026, 12, 25, 10, tzinfo=datetime.UTC).timestamp()       # when the replies were saved
 SERVICES = {"geocoder": "address.json", "MapServer/28": "flood.json", "MapServer/3/": "floodmap.json", "building-codes": "seismic.json", "hdsc": "rain.csv", "sdmdataaccess": "soil.json", "epqs": "elevation.json",
             "ncat": "plane.json", "latest-continuous": "stream.json", "monitoring-locations": "gauge.json", "/points/": "place.json", "gridpoints": "forecast.json"}
@@ -72,8 +76,9 @@ class Values(Offline):
         rows = {t: dict(s["rows"]) for t, s in found.items() if t != "FRP weather"}
         self.assertEqual(rows["Flood"], {"Flood zone": "X: Area of minimal flood hazard", "Map panel": "08005C0175K"})
         self.assertIn("map in force from 2010-12-17", found["Flood"]["date"])
-        self.assertEqual(rows["Earthquake"]["Design values"], "SDS 0.16, SD1 0.066, TL (s) 4")
-        self.assertEqual(rows["Earthquake"]["Mapped values"], "SS 0.19, S1 0.044, SMS 0.24, SM1 0.099, PGAM 0.11")
+        self.assertEqual(rows["Earthquake"]["SDS and SD1, to check"], "SDS 0.16, SD1 0.066")
+        self.assertEqual(rows["Earthquake"]["Mapped"], "SS 0.19, S1 0.044, TL (s) 4")
+        self.assertEqual(rows["Earthquake"]["Adjusted for site class"], "SMS 0.24, SM1 0.099, PGAM 0.11")
         self.assertEqual(rows["Earthquake"]["Seismic Design Category"], "A")
         self.assertEqual(rows["Rain"]["Rain depth, once in"], ("2 years", "10 years", "25 years", "50 years", "100 years"))
         table = [line.split(",") for line in saved("rain.csv").splitlines()]
@@ -88,10 +93,21 @@ class Values(Offline):
             self.assertRegex(section["date"], r"\d{4}-\d\d-\d\d", title)
 
     def test_flood_zones_in_words(self):
-        def zone(name, kind=None, level=-9999):
-            self.change["flood.json"] = json.dumps({"features": [{"attributes": {"FLD_ZONE": name, "ZONE_SUBTY": kind, "STATIC_BFE": level}}]})
+        def zone(name, kind=None, level=-9999, unit="Feet", datum="NAVD88", depth=-9999):
+            self.change["flood.json"] = json.dumps({"features": [{"attributes": {"FLD_ZONE": name, "ZONE_SUBTY": kind, "STATIC_BFE": level, "LEN_UNIT": unit, "V_DATUM": datum, "DEPTH": depth}}]})
             return self.gather(fresh=True)["Flood"]
-        self.assertEqual(zone("AE", "FLOODWAY", 251.4)["rows"][:2], [("Flood zone", "AE: high risk: at least a 1% chance of a flood each year (Floodway)"), ("Base flood elevation", "251.4 ft (76.6 m)")])
+        self.assertEqual(zone("AE", "FLOODWAY", 251.4)["rows"][:2], [("Flood zone", "AE: high risk: at least a 1% chance of a flood each year (Floodway)"), ("Base flood elevation", "251.4 ft (76.6 m), NAVD 88")])
+        # the units and datums FEMA really uses, spelled as it spells them
+        level = lambda *args: dict(zone("AE", None, *args)["rows"])["Base flood elevation"]
+        apart = ". Do not subtract the ground elevation below: it may be measured from another zero level"
+        self.assertEqual(level(1.2, "Meters", "MSL"), "3.9 ft (1.2 m), MSL" + apart)            # San Juan
+        self.assertEqual(level(11, "Feet", "NGVD29"), "11.0 ft (3.4 m), NGVD 29" + apart)       # lower Manhattan
+        self.assertEqual(level(11, "Feet", "NAVD 88"), "11.0 ft (3.4 m), NAVD 88")
+        for missing in ("", "<Null>", "NP", "-9999", "None", None):
+            self.assertEqual(level(11, "Feet", missing), "11.0 ft (3.4 m), datum not given" + apart)
+        self.assertEqual(level(11, "", "NAVD88"), "11, but FEMA does not say in what unit, NAVD 88")
+        self.assertEqual(zone("AO", datum="", depth=2)["rows"][1], ("Flood depth", "2.0 ft (0.6 m) above the ground, on average"))
+        self.assertEqual([label for label, _ in zone("AO", datum="")["rows"]], ["Flood zone", "Map panel"])
         self.assertIn("with waves", zone("VE")["rows"][0][1])
         self.assertEqual(zone("X", "0.2 PCT ANNUAL CHANCE FLOOD HAZARD")["rows"][0][1], "X: 0.2% annual chance flood hazard")
         self.assertEqual(zone("D")["rows"][0][1], "D: risk not studied")
@@ -126,7 +142,7 @@ class Failures(Offline):
         self.change = {"rain.csv": urllib.error.HTTPError("u", 503, "busy", {}, io.BytesIO()), "soil.json": TimeoutError(), "elevation.json": "<html>sorry</html>", "flood.json": '{"error": {"code": 500}}'}
         found = self.gather()
         self.assertEqual({t: s["problem"] for t, s in found.items() if s["problem"]}, {
-            "Rain": "the service answered with error 503", "Soil": "the service did not answer", "Elevation": "the service sent something I cannot read", "Flood": "the service sent something I cannot read"})
+            "Rain": "the service answered with error 503" + site.AGAIN, "Soil": "the service did not answer" + site.AGAIN, "Elevation": "the service sent something I cannot read", "Flood": "the service sent something I cannot read"})
         text = page.build({"address": None, "typed": "", "lat": 1, "lon": 2, "settings": site.SETTINGS, "job": None, "sections": list(found.values())})
         self.assertEqual(text.count("Not available: "), 4)
 
@@ -151,8 +167,45 @@ class Failures(Offline):
         slow = lambda url, data=None: time.sleep(5) if "epqs" in url else self.fetch(url, data)
         with mock.patch.object(site, "WAIT", 0.5), mock.patch.object(site, "fetch", slow):
             start = time.monotonic()
-            self.assertEqual(self.gather()["Elevation"]["problem"], "no answer in time")
+            self.assertEqual(self.gather()["Elevation"]["problem"], "no answer in time" + site.AGAIN)
         self.assertLess(time.monotonic() - start, 3)
+
+    def test_the_forecast_may_take_longer_than_the_others(self):
+        def slow(url, data=None):
+            if "epqs" in url or "gridpoints" in url:
+                time.sleep(1)
+            return self.fetch(url, data)
+        with mock.patch.object(site, "WAIT", 0.3), mock.patch.object(site, "LONGER", {"FRP weather": 10}), mock.patch.object(site, "fetch", slow):
+            found = self.gather()
+        self.assertEqual((found["FRP weather"]["problem"], len(found["FRP weather"]["rows"])), ("", 7))
+        self.assertGreater(site.LONGER["FRP weather"], site.WAIT)
+
+    def test_replies_come_small_and_a_busy_service_is_asked_twice(self):
+        asked = []
+
+        class Service(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                asked.append(self.headers["Accept-Encoding"])
+                self.send_response(503 if self.path == "/busy" and len(asked) == 1 else 200)
+                small = "gzip" in (asked[-1] or "") and self.path != "/plain"
+                if small:
+                    self.send_header("Content-Encoding", "gzip")
+                self.end_headers()
+                self.wfile.write((gzip.compress if small else bytes)("پل 5 °F".encode()))
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Service)
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        with mock.patch.object(site.time, "sleep"):
+            for path in ("/busy", "/", "/plain"):
+                self.assertEqual(FETCH(f"http://127.0.0.1:{server.server_address[1]}{path}"), "پل 5 °F")
+            with mock.patch.object(gzip, "compress", lambda data: b"\x1f\x8b\x08" + bytes(7) + b"\xff" * 9), self.assertRaises(OSError):
+                FETCH(f"http://127.0.0.1:{server.server_address[1]}/")
+        self.assertEqual(asked, ["gzip"] * 6)
 
 
 class Weather(Offline):
@@ -231,6 +284,8 @@ class Command(Offline):
         self.assertEqual(os.path.dirname(reply["html"]), os.path.join(self.home, "Documents", "Site checks"))
         for words in ("Site Class D", "FEMA National Flood Hazard Layer", "Check the product data sheet", "45 to 95 °F", "Iowa DOT DS-23013", "sent to the Census Bureau, FEMA", "ascehazardtool.org", "not a code check"):
             self.assertIn(words, " ".join(text.split()))
+        self.assertLess(text.index("for an engineer to check"), text.index("FEMA National Flood"))         # seen before any value
+        self.assertNotIn("Design values", text)
         self.assertNotRegex(text, r"<script|<img|<link|src=|@import|url\(")       # it stands alone
 
     def test_into_a_job_and_never_over_another_page(self):
@@ -279,7 +334,8 @@ class Pdf(Offline):
         sections = list(self.gather(soil="Default").values())
         by = {s["title"]: s for s in sections}
         long = "AE: high risk: at least a 1% chance of a flood each year, with waves (Riverine floodway shown in coastal zone)"
-        by["Flood"]["rows"] = [("Flood zone", long), ("Base flood elevation", "1,251.4 ft"), ("Flood zone", long), ("Base flood elevation", "1,252.4 ft"), ("Map panel", "08005C0175K")]
+        level = "1,251.4 ft (381.4 m), NGVD 29. Do not subtract the ground elevation below: it may be measured from another zero level"
+        by["Flood"]["rows"] = [("Flood zone", long), ("Base flood elevation", level), ("Flood zone", long), ("Base flood elevation", level), ("Map panel", "08005C0175K")]
         by["Soil"]["rows"][0] = ("Soil", "Urban land-Elyria-Ascalon complex, 3 to 5 percent slopes, " * 3)
         by["FRP weather"]["rows"] = [{**d, "good": "none: too near the dew point, too humid", "hours": 0} for d in by["FRP weather"]["rows"]]
         return {"address": "12345 North Martin Luther King Junior Boulevard Southwest, Winston-Salem, NC 27101", "typed": "", "lat": 39.7393, "lon": -104.9848, "settings": site.SETTINGS,

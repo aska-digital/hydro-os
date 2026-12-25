@@ -192,9 +192,9 @@ def bridge(value, dim, wanted):
     """The value in the wanted dimension, trading weight for mass at standard gravity. None if they differ otherwise."""
     if dim == wanted:
         return value
-    if dim == shift(wanted, ACCELERATION):
+    if dim[1] and dim == shift(wanted, ACCELERATION):          # a speed and a time also differ by an acceleration
         return value / GRAVITY
-    if wanted == shift(dim, ACCELERATION):
+    if dim[1] and wanted == shift(dim, ACCELERATION):
         return value * GRAVITY
     return None
 

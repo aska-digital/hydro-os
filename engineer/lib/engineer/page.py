@@ -82,8 +82,9 @@ def build(site):
 <body>
 <h1>Site check: {esc(where)}</h1>
 <p>{f"Job: {esc(site['job'])}. " if site["job"] else ""}Latitude, longitude {point}. {map_link}. Made {today()}. <span class="small">{esc(found)}</span></p>
+<p><b>A first look from public data, for an engineer to check.</b> It is not a code check, a survey or a geotechnical report.</p>
 {body}{weather(sections["FRP weather"], site["settings"])}
-<p class="small">A first look from public data, for an engineer to check. It is not a code check, a survey or a geotechnical report. To make this page, the {"address and " if site["address"] else ""}position
+<p class="small">To make this page, the {"address and " if site["address"] else ""}position
 {"were" if site["address"] else "was"} sent to {"the Census Bureau, " if site["address"] else ""}FEMA, USGS, NOAA (with the National Weather Service) and USDA.</p>
 </body></html>
 """

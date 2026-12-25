@@ -222,9 +222,10 @@ def answer(text, shapes=None):
     elif "dewpoint" in words or {"dew", "point"} <= words:
         result = lookups.dewpoint(given, notes)
     elif words & {"concrete", "slab", "footing", "footings", "sidewalk", "driveway"} and not words & {"area", "perimeter"}:
+        result = lookups.concrete(given, notes, target)
         if target not in (None, "ftin") and target.symbol == "yd":
             notes.append("Read yards as cubic yards.")
-        return lookups.concrete(given, notes, target)
+        return result
     elif what := next((w for w in ("area", "circumference", "perimeter", "volume") if w in words), None):
         q = lookups.geometry(given, notes, what)
     elif lookups.is_slope(given) or ":" in words and target is not None and (target == "ftin" or target.dim == ANGLE or target.symbol == "%"):

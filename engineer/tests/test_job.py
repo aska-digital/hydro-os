@@ -1,4 +1,5 @@
 """job, run as a person would run it, in a home folder of its own."""
+import errno
 import json
 import os
 import re
@@ -8,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 PART = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(PART, "lib"))
@@ -85,6 +87,15 @@ class Job(unittest.TestCase):
         self.assertIn("Did you mean Smith Bridge?", self.job("open", "smth brige", code=1))
         self.assertIn("no job called", self.job("path", "../Jobs", code=1))
 
+    def test_arabic_and_urdu_keyboards(self):
+        for urdu, arabic in (("\u0639\u0644\u06cc \u0679\u0627\u0648\u0631", "\u0639\u0644\u064a \u0679\u0627\u0648\u0631"), ("\u06a9\u06c1\u0641 \u06f1\u06f2", "\u0643\u0647\u0641 \u0661\u0662")):
+            path = self.job("new", urdu)
+            self.assertEqual(os.path.basename(path), urdu)               # the folder keeps the letters typed
+            self.assertEqual(self.job("path", arabic), path)
+            self.assertIn("already a job", self.job("new", arabic, code=1))
+        self.assertEqual(self.job("path", "\u06a9\u06c1\u0641 12"), path)
+        self.assertEqual(len(jobs.words("\u0627\u06cc\u06a9 \u062f\u0648")), 2)
+
     def test_open(self):
         self.job("new", "One")
         self.job("new", "Two")
@@ -151,6 +162,29 @@ class Job(unittest.TestCase):
         self.assertIn("Nothing was added", self.job("add", odd, "/no/such file", code=1))
         self.job("add", code=2)
 
+    def test_quotes_and_site_checks_go_by_their_names(self):
+        path = self.job("new", "Bridge")
+        names = {"Oak St quote Q260131-1A2B-DRAFT.xlsx": "Quotes", "QUOTE_12.pdf": "Quotes", "Site check 2026-01-31 1 Main St.pdf": "Calcs",
+                 "S-101 quoted loads.pdf": "Drawings", "on site check valve.pdf": "Drawings", "loads.csv": "Calcs"}
+        self.job("add", *(self.write("in/" + n, n.encode()) for n in names))
+        self.assertEqual({n: f for f in ("Drawings", "Calcs", "Quotes", "Letters") for n in os.listdir(os.path.join(path, f))}, names)
+
+    def test_what_it_says_has_no_commands_in_it(self):
+        """Pop-ups show these sentences and Jarvis speaks them."""
+        said = [self.job("current", code=1), self.job("note", "x", code=1), self.job("new", "", code=2)]
+        self.job("new", "Oak")
+        said += [self.job("new", "oak", code=1), self.job("open", "zzz", code=1), self.job("note", "", code=2)]
+        os.rename(os.path.join(self.jobs, "Oak"), os.path.join(self.jobs, "Elm"))
+        for text in [*said, self.job("current", code=1)]:
+            self.assertNotRegex(text, r"\bjob (new|open|list|note|add)\b|NAME|--")
+        self.assertIn("The jobs are: Oak.", said[4])
+
+    def test_a_second_download_of_the_same_photo_is_not_added_twice(self):
+        path = self.job("new", "Bridge")
+        self.write("in/IMG-20250706-1 (1).jpg", b"one"), self.write("in/IMG-20250706-1.jpg", b"one"), self.write("in/IMG-20250706-1 (2).jpg", b"two"), self.write("in/IMG-20250706-9.jpg", b"one")
+        self.assertIn("1 file was already there", self.job("add", os.path.join(self.home, "in")))
+        self.assertEqual(sorted(os.listdir(os.path.join(path, "Photos", "2025-07-06"))), ["IMG-20250706-1 (1).jpg", "IMG-20250706-1 (2).jpg", "IMG-20250706-9.jpg"])
+
     def test_a_folder_of_files(self):
         self.job("new", "Bridge")
         self.write("phone/a.pdf"), self.write("phone/more/b.pdf"), self.write("phone/.hidden.pdf")
@@ -168,6 +202,14 @@ class Job(unittest.TestCase):
         self.job("add", *photos)
         found = {os.path.relpath(os.path.join(f, n), os.path.join(path, "Photos")) for f, _, names in os.walk(os.path.join(path, "Photos")) for n in names}
         self.assertEqual(found, {"2025-07-04/IMG_1.jpg", "2025-07-05/IMG_2.HEIC", "2025-07-06/IMG-20250706-WA0001.jpg", *(f"2024-02-03/{n}" for n in ("plain.png", "broken.jpg", "bad day.jpg", "empty.jpg"))})
+
+    def test_a_full_disk_is_said_plainly_and_leaves_no_half_job(self):
+        full = OSError(errno.ENOSPC, "No space left on device")
+        with mock.patch.object(jobs, "root", return_value=self.jobs), mock.patch.object(jobs, "make_current", side_effect=full):
+            with self.assertRaises(OSError):
+                jobs.new("Bridge")
+        self.assertEqual(os.listdir(self.jobs), [])
+        self.assertIn("the disk is full", jobs.trouble(full))
 
     def test_words_it_does_not_know(self):
         self.job("--help")

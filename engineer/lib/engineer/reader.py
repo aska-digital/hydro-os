@@ -6,8 +6,8 @@ refused (Unclear). Any reading that could be taken another way adds a note.
 import math
 import re
 
-from .units import (ANGLE, ATOMS, FORCE, LENGTH, METRIC, MONEY, NONE, SHOW, TEMPERATURE, TIME, UNITS, bridge, from_parts, kind, number, shift,
-                    write)
+from .units import (ANGLE, AREA, ATOMS, FORCE, LENGTH, METRIC, MONEY, NONE, SHOW, STRESS, TEMPERATURE, TIME, UNITS, VOLUME, bridge, from_parts, kind, number,
+                    shift, write)
 
 
 class Unclear(Exception):
@@ -175,6 +175,15 @@ class Quantity:
         return f"({self.text})" if self.loose > level else self.text
 
 
+def is_bare(q):
+    """A number typed without a unit. 1/4 in/ft has no dimension left, but it is not bare."""
+    return q.dim == NONE and not q.how and q.unit is None
+
+
+def is_extent(q):
+    return q.dim in (LENGTH, AREA, VOLUME)
+
+
 def join_parts(a, b, sign=1):
     """Multiply units: kip/ft x ft -> kip. Feet and inches in one product become one of them."""
     total = dict(a)
@@ -220,8 +229,8 @@ def compose(parts):
     up = [(a, p) for a, p in parts.items() if p > 0]
     down = [(a, -p) for a, p in parts.items() if p < 0]
     symbol = ("·".join(power_text(a, p) for a, p in up) or "1") + "".join("/" + power_text(a, p) for a, p in down)
-    says = {2: "square ", 3: "cubic "}
-    spoken = " ".join(says.get(p, "") + ATOMS[a].spoken for a, p in up) + "".join(f" per {says.get(p, '')}{ATOMS[a].spoken.rstrip('s').replace('feet', 'foot').replace('inche', 'inch')}" for a, p in down)
+    says, power = {2: "square ", 3: "cubic "}, lambda p: "" if p <= 3 else f" to the power {p:g}"
+    spoken = " ".join(says.get(p, "") + ATOMS[a].spoken + power(p) for a, p in up) + "".join(f" per {says.get(p, '')}{ATOMS[a].spoken.rstrip('s').replace('feet', 'foot').replace('inche', 'inch')}{power(p)}" for a, p in down)
     return from_parts(parts, symbol, spoken)
 
 
@@ -268,7 +277,7 @@ class Reader:
         if token.value in ("square", "sq", "cubic", "cu", "linear", "lineal", "running"):
             following = self.peek(ahead + 1).value
             return following in UNITS and UNITS[following].dim == LENGTH
-        if token.value == "#":
+        if token.value in ("#", "$"):            # #5 is a bar, $12 is an amount
             return self.peek(ahead + 1).kind != "n"
         return token.value in UNITS and token.kind in "ws"
 
@@ -374,14 +383,28 @@ class Reader:
                     self.note(f"Read {first.raw}-{fraction[1]} as {text}.")
                 return first.value + fraction[0], text
             self.note(f"Read {first.raw}-{fraction[1]} as {first.raw} minus {fraction[1]}. For a mixed number, type {text}.")
-        bottom = self.peek(1)
-        if self.next_is("/") and bottom.raw.isdigit() and bottom.value and self.unit_starts(2):       # 3/8 in
+        bottom, before = self.peek(1), self.given[self.at - 2].value if self.at > 1 else None
+        if self.next_is("/") and bottom.raw.isdigit() and bottom.value and self.unit_starts(2) and self.is_one_number(first, bottom, before):       # 3/8 in
             text = f"{first.raw}/{bottom.raw}"
-            if first.value >= bottom.value or bottom.gap:
+            if first.value >= bottom.value or bottom.gap or before == "/":
                 self.note(f"Read {text} as one number, then its unit.")
             self.at += 2
             return first.value / bottom.value, text
         return first.value, first.raw
+
+    def is_one_number(self, top, bottom, before):
+        """3/8 in is one number, but 100 kips/4/12 in² goes from left to right. Spaces and what comes before decide."""
+        spaced = self.peek().gap or bottom.gap
+        if before in ("/", "per", "over"):
+            if spaced:
+                return False
+            usual = top.value < bottom.value and math.gcd(int(top.value), int(bottom.value)) == 1        # 3/8, not 4/12
+            if usual != top.gap:
+                raise Refused(f"That can be read two ways. If {top.raw}/{bottom.raw} is one number, put it and its unit in brackets. If not, put a space on each side of every /.")
+            return usual
+        if before == "*":
+            return not spaced or self.given[self.at - 3].kind == "n"
+        return before not in ("$", "^")
 
     def take_number(self):
         if self.peek().kind != "n":
@@ -457,7 +480,8 @@ class Reader:
             elif unit is FEET and not joined_with_and and value < 12 and not self.next_is("/", "^", "%", "(") and (self.peek().kind != "w" or self.next_is("x", "by", "minus")):       # twelve foot six
                 smaller = UNITS["in"]
                 self.note(f"Read the {text} after feet as inches.")
-            if not smaller or smaller.dim != result.dim or smaller.size >= unit.size or len(smaller.parts) != 1:
+            whole_feet = abs(result.value / unit.size - round(result.value / unit.size)) < 1e-9
+            if not smaller or smaller.dim != result.dim or smaller.size >= unit.size or len(smaller.parts) != 1 or hyphen and (value >= 12 or not whole_feet):       # 10' - 18" is a sum
                 self.at = start
                 del self.notes[notes:]
                 return
@@ -513,19 +537,24 @@ class Reader:
         return total
 
     def term(self):
-        total, divided = self.unary(), False
+        total, divided, fraction = self.unary(), False, None
         while True:
-            before = self.given[self.at - 1]
+            before, over, fraction = self.given[self.at - 1], fraction, None
             if self.next_is("x", "by"):
-                total = self.sizes(total)
+                total = self.sizes(total, over)
             elif self.take("*"):
                 total = self.multiply(total, self.unary())
-            elif self.take("/", "per", "over"):
+            elif sign := self.take("/", "per", "over"):
                 if self.unit_starts():
                     unit = self.unit()
                     total = self.multiply(total, Quantity(unit.size, unit.dim, unit.parts, unit.symbol, unit=unit), -1)
                 else:
-                    total, divided = self.multiply(total, self.unary(), -1), True
+                    fraction = total, self.divisor()
+                    if sign.value == "over" and total.dim == STRESS and fraction[1].dim == AREA:        # 100 psf over 20 by 30 ft
+                        self.note("Read over as spread over that area, so the answer is the whole load.")
+                        total, fraction = self.multiply(*fraction), None
+                        continue
+                    total, divided = self.multiply(*fraction, -1), True
             elif self.next_is("of") and (total.how == "percent" or total.dim == NONE and "/" in total.text):
                 self.at += 1
                 share = total.text
@@ -538,8 +567,21 @@ class Reader:
             else:
                 return total
 
-    def sizes(self, first):
-        """a x b x c. With * a bare number is a count. With x or by it may be a length without its unit."""
+    def divisor(self):
+        """What comes after a division. In 100 kips / 12x12 in, it is the whole size."""
+        q, start, notes = self.unary(), self.at, len(self.notes)
+        if self.next_is("by") or self.next_is("x") and not self.peek().gap and not self.peek(1).gap:
+            size = self.sizes(q)
+            if is_extent(size):
+                return size
+            self.at = start
+            del self.notes[notes:]
+        return q
+
+    def sizes(self, first, over=None):
+        """a x b x c. With * a bare number is a count. With x or by it may be a length without its unit.
+
+        over: what was just divided by what, if first is a division."""
         items, close = [first], True
         while self.next_is("x", "by"):
             close = close and (self.next_is("by") or not self.peek().gap and not self.peek(1).gap)
@@ -547,9 +589,21 @@ class Reader:
             if self.next_is("+", "-", "minus"):          # 2x + 3 is algebra, not 2 times 3
                 self.lost()
             items.append(self.unary())
+        if over and over[0].dim != NONE and not is_extent(over[0]):          # 500 lb / 2 ft x 3 ft
+            (top, bottom), size = over, items[1]
+            if is_extent(size) and (is_extent(bottom) or is_bare(bottom)):
+                raise Refused(f"That can be read two ways. Type {top.within(1)} / ({bottom.text} x {size.text}), or ({first.text}) x {size.text}.")
+            if is_extent(bottom) and is_bare(size):
+                self.note(f"Read from left to right: {first.text} first, then times the rest.")
         length = next((q for q in items if q.dim == LENGTH and q.unit), None)
-        bare = next((q for q in items if q.dim == NONE and not q.how), None)
-        if length and bare:
+        plain = list(filter(is_bare, items))
+        bare = plain[0] if plain else None
+        if length and bare and not all(q.dim == LENGTH for q in items if q not in plain):         # 2 klf x 20 ft x 1.6
+            dim = tuple(map(sum, zip(*(q.dim for q in items))))
+            if dim[0] + dim[2] / 2 < 0:         # still a load per foot, so the bare number may be the missing length
+                raise Refused(f"Please say the unit of {bare.text}, such as {bare.text} ft or {bare.text} in. If it is a plain number, type * instead of x.")
+            self.note(f"Read {' and '.join(q.text for q in plain)} as {'plain numbers' if plain[1:] else 'a plain number'}.")
+        elif length and bare:
             own_unit = self.given[self.at - 1].value in ("'", '"') or " ft " in length.text       # 3 x 12'-6"
             if len(items) == 2 and not close and (bare is items[1] or own_unit):
                 self.note(f"Read {bare.text} as a count. For an area, give it a unit too: {bare.text} {length.unit.symbol}.")
@@ -564,13 +618,13 @@ class Reader:
 
     def fill_lengths(self, items):
         """Give bare numbers in 12x24 in the unit of their neighbour, and say so."""
-        filled, unit = [], None
+        filled, unit, mixed = [], None, len({o.unit.symbol for o in items if o.dim == LENGTH and o.unit}) > 1
         for i, q in enumerate(items):
             if q.dim == LENGTH and q.unit:
                 unit = q.unit
-            elif q.dim == NONE and not q.how:
+            elif is_bare(q):
                 near = unit or next((o.unit for o in items[i:] if o.dim == LENGTH and o.unit), None)
-                if near is None or q.loose or not unit and len(items) > 2:
+                if near is None or q.loose or mixed or not unit and len(items) > 2:
                     raise Refused(f"Please say the unit of {q.text}, such as {q.text} ft or {q.text} in.")
                 self.note(f"Read {q.text} as {q.text} {near.symbol}.")
                 q = Quantity(q.value * near.size, LENGTH, near.parts, f"{q.text} {near.symbol}", unit=near)
