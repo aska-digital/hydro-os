@@ -500,7 +500,7 @@ class Plan:
                 else:
                     self.notes.append(f"Kept {name}: you changed it.")
         for link in sorted((self.home.dir / ".local/bin").glob("jarvis-*")):  # links into an old checkout
-            if link not in self.want and link.is_symlink() and not link.exists() and self.is_old_copy(look(link)):
+            if link not in self.want and link.is_symlink() and self.is_old_copy(look(link)):
                 self.want[link] = None
 
     def test(self):

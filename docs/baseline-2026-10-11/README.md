@@ -1,4 +1,4 @@
-# Baseline, charminar, 2026-10-11 (before Brief 01 changes)
+# Baseline, 2026-10-11 (before the first changes)
 
 - Omarchy: 4.0.4-1
 - Hyprland: Hyprland 0.56.2

@@ -33,6 +33,7 @@
       "words": "address location map flood zone seismic earthquake rain soil elevation wind weather"},
     "home.tools.text": {"icon": "󱄽", "label": "Copy text from the screen", "action": "hydro-ui text", "words": "ocr read scan picture words"},
     "home.tools.markup": {"icon": "󱇣", "label": "Screenshot and mark up", "action": "hydro-ui markup", "words": "snip capture annotate arrow draw circle picture snapshot"},
+    "apps.signed": {"parent": "home.tools", "icon": "󰏪", "label": "Sign or fill in a PDF", "action": "uwsm-app -- signed open", "words": "signature sign form document contract letter date"},
     "home.tools.dictate": {"icon": "󰍬", "label": "Dictate", "action": "hydro-ui dictate", "words": "dictation speak voice type microphone talk"},
     "home.tools.reminder": {"icon": "󰀠", "label": "Set a reminder", "action": "hydro-ui reminder", "words": "remind alarm timer alert later"},
     "home.tools.reminders": {"icon": "󰂚", "label": "See my reminders", "action": "omarchy-reminder show", "words": "alarm timer upcoming"},
