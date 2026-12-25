@@ -1,4 +1,4 @@
-omarchy 4.0.4
-kernel 7.2.5-3-omarchy
-pinned: 2026-10-09
-note: update this file whenever Omarchy is upgraded; see docs/hygiene.md
+omarchy 4.5.0
+hyprland 0.56.2
+tested 2026-12-25
+note: hydro check compares this with the installed Omarchy. After an Omarchy update, run the tests, then change it.

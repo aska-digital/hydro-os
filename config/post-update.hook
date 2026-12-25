@@ -1,0 +1,4 @@
+# Omarchy runs this after every update. Its menu and launchers may have changed, so set
+# up the installed version again (tested first, as always), then speak up only if needed.
+"$HOME/.local/bin/hydro" apply --installed >/dev/null 2>&1
+"$HOME/.local/bin/hydro" check --notify

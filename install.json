@@ -1,0 +1,26 @@
+{
+  "bins": ["bin/hydro", "bin/gmail-mailto"],
+  "files": [
+    {"src": "hypr/main.lua", "dest": "~/.config/hypr/hydro/main.lua"},
+    {"src": "hypr/keys.lua", "dest": "~/.config/hypr/hydro/keys.lua"},
+    {"src": "hypr/windows.lua", "dest": "~/.config/hypr/hydro/windows.lua"},
+    {"src": "hypr/input.lua", "dest": "~/.config/hypr/hydro/input.lua"},
+    {"src": "launchers/gmail-mailto.desktop", "dest": "~/.local/share/applications/gmail-mailto.desktop"},
+    {"src": "launchers/rhino-crm.desktop", "dest": "~/.local/share/applications/rhino-crm.desktop"},
+    {"src": "config/environment.conf", "dest": "~/.config/environment.d/50-hydro.conf"},
+    {"src": "config/tmpfiles.conf", "dest": "~/.config/user-tmpfiles.d/hydro.conf"},
+    {"src": "config/post-update.hook", "dest": "~/.config/omarchy/hooks/post-update.d/hydro-check.hook"},
+    {"src": "systemd/terminal-limit.conf", "dest": "~/.config/systemd/user/app-Hyprland-xdg\\x2dterminal\\x2dexec-.scope.d/50-hydro.conf"}
+  ],
+  "generate": [{"run": ["lib/apps-lua"], "dest": "~/.config/hypr/hydro/apps.lua"}],
+  "merge_ini": [{"src": "config/mimeapps.list", "dest": "~/.config/mimeapps.list"}],
+  "units": [
+    {"name": "systemd-tmpfiles-setup.service", "enable": true},
+    {"name": "systemd-tmpfiles-clean.timer", "enable": true}
+  ],
+  "after": [
+    ["bash", "-c", "mkdir -p -m 700 ~/.cache/tmp"],
+    ["bash", "-c", "update-desktop-database -q ~/.local/share/applications"],
+    ["scripts/install-webapps.sh"]
+  ]
+}

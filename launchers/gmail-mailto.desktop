@@ -1,8 +1,7 @@
 [Desktop Entry]
-Version=1.0
 Type=Application
 Name=Gmail (new message)
-Exec=@HOME@/.local/bin/gmail-mailto %u
+Exec=gmail-mailto %u
 Icon=gmail
 Terminal=false
 NoDisplay=true

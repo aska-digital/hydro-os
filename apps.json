@@ -1,0 +1,15 @@
+{
+  "apps": [
+    {"id": "whatsapp", "name": "WhatsApp", "icon": "󰖣", "command": ["omarchy-launch-webapp", "https://web.whatsapp.com/"], "class": "^chrome-web\\.whatsapp\\.com__.*-Default$", "workspace": 1, "keys": ["SUPER + 1"], "bar": true, "keywords": ["whats app", "messages", "chat"]},
+    {"id": "gmail", "name": "Gmail", "icon": "󰊫", "command": ["omarchy-launch-webapp", "https://mail.google.com"], "class": "^chrome-mail\\.google\\.com__.*-Default$", "workspace": 2, "keys": ["SUPER + 2"], "bar": true, "keywords": ["email", "mail", "inbox"]},
+    {"id": "drive", "name": "Drive", "icon": "󰊶", "command": ["omarchy-launch-webapp", "https://drive.google.com"], "class": "^chrome-drive\\.google\\.com__.*-Default$", "workspace": 3, "keys": ["SUPER + 3"], "bar": true, "keywords": ["google drive", "shared files"]},
+    {"id": "meet", "name": "Meet", "icon": "󰕧", "command": ["omarchy-launch-webapp", "https://meet.google.com"], "class": "^chrome-meet\\.google\\.com__.*-Default$", "workspace": 4, "keys": ["SUPER + 4"], "bar": true, "keywords": ["google meet", "video call", "meeting"]},
+    {"id": "browser", "name": "Browser", "icon": "󰖟", "command": ["uwsm-app", "--", "chromium"], "class": "^chromium$", "workspace": 5, "keys": ["SUPER + 5"], "bar": true, "keywords": ["chromium", "chrome", "internet", "web"]},
+    {"id": "jarvis", "name": "Jarvis", "icon": "󰍬", "command": ["jarvis-chat"], "class": "^jarvis$", "workspace": 6, "keys": ["SUPER + J"], "bar": true, "keywords": ["assistant", "ask", "claude"]},
+    {"id": "crm", "name": "Rhino CRM", "icon": "󰡉", "command": ["/home/muse/crm-os/crm.sh"], "class": "^chrome-127\\.0\\.0\\.1__-Default$", "workspace": 9, "keys": ["SUPER + 9", "SUPER + R"], "bar": true, "keywords": ["crm", "rhino", "leads", "customers"]},
+    {"id": "quotes", "name": "Quotes", "icon": "󰈙", "command": ["quotes", "open"], "class": "^chrome-quotes\\.localhost__.*-Default$", "workspace": 11, "keys": ["SUPER + Q"], "bar": true, "keywords": ["quote builder", "quote", "estimate", "takeoff", "price"]},
+    {"id": "drawings", "name": "Drawings", "icon": "󰠡", "command": ["drawings", "app"], "class": "^chrome-drawings\\.localhost__.*-Default$", "workspace": 12, "keys": ["SUPER + D"], "bar": true, "keywords": ["drawing sets", "plans", "sheets", "blueprints"]},
+    {"id": "cad", "name": "FreeCAD", "icon": "󰆧", "command": ["uwsm-app", "--", "FreeCAD"], "class": "^(org\\.freecad\\.FreeCAD|FreeCAD|freecad)$", "workspace": 13, "keys": [], "bar": true, "keywords": ["cad", "free cad", "3d", "model"]},
+    {"id": "teams", "name": "Teams", "icon": "󰊻", "command": ["omarchy-launch-webapp", "https://teams.microsoft.com/"], "class": "^chrome-teams\\.microsoft\\.com__.*-Default$", "workspace": 14, "keys": [], "bar": false, "keywords": ["microsoft teams"]}
+  ]
+}
