@@ -94,11 +94,18 @@ def tmp_use():
     return use
 
 
+def biggest_in_tmp():
+    """Names the folder to look at first: it may be somebody's work, and a restart would delete it."""
+    rows = [line.split("\t") for line in run(["du", "-xk", "--max-depth=1", "/tmp"], timeout=10).stdout.splitlines()]
+    size_, name = max(((int(kb), path) for kb, path in rows if path != "/tmp"), default=(0, ""))
+    return f"Most of it is {name} ({size(size_ * 1024)}). " if size_ > 200 * 1024 else ""
+
+
 def disk(home):
     use = tmp_use()
     if use > 0.85:
         yield ("attention", "tmp", f"The scratch space (/tmp) is {use:.0%} full, so some programs may stop working.",
-               "Restart the laptop when it suits you; that empties it.")
+               f"{biggest_in_tmp()}A restart empties /tmp for good, so first move out whatever is still needed.")
     space = shutil.disk_usage(home.dir)
     if space.free < max(10 * GB, 0.03 * space.total):
         yield "attention", "disk", f"Only {size(space.free)} of disk space is left.", "Empty the bin and move old files to another disk."
