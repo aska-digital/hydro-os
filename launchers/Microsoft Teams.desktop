@@ -1,0 +1,9 @@
+[Desktop Entry]
+Version=1.0
+Name=Microsoft Teams
+Comment=Microsoft Teams
+Exec=omarchy-launch-webapp "https://teams.microsoft.com/"
+Terminal=false
+Type=Application
+Icon=microsoft-teams
+StartupNotify=true
