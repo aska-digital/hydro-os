@@ -1,0 +1,73 @@
+{
+  "title": "What do you want to do?",
+  "rows": {
+    "apps.hydro-jarvis": {"parent": "home", "icon": "󰭻", "label": "Ask Jarvis", "action": "hydro-ui ask",
+      "words": "question assistant ai claude chat answer explain write draft"},
+
+    "home.jobs": {"icon": "󰃖", "label": "Jobs", "words": "project work"},
+    "home.jobs.open": {"icon": "󰝰", "label": "Open a job", "action": "hydro-ui job-open", "words": "project folder switch recent"},
+    "home.jobs.new": {"icon": "󰐕", "label": "New job", "action": "hydro-ui job-new", "words": "project start create add"},
+    "home.jobs.note": {"icon": "󰎜", "label": "Add a note", "action": "hydro-ui note", "words": "notes write remember log diary job"},
+    "home.jobs.photos": {"icon": "󰻛", "label": "Add photos", "action": "hydro-ui photos", "words": "pictures images phone camera import site job"},
+
+    "home.find": {"icon": "󰍉", "label": "Find a file", "action": "hydro-ui find",
+      "words": "search document pdf folder lost where look recent"},
+    "apps.hydro-calculator": {"parent": "home", "icon": "󰃬", "label": "Calculator", "action": "hydro-ui calc",
+      "words": "sum math add convert units feet inches metric mpa psi rebar bar steel shape concrete dewpoint"},
+
+    "home.drawings": {"icon": "󰠡", "label": "Drawings", "words": "plans blueprint sheets"},
+    "home.drawings.find": {"icon": "󰱼", "label": "Find a sheet", "action": "hydro-ui drawing", "words": "drawing plan detail schedule search page"},
+    "apps.hydro-drawings": {"parent": "home.drawings", "icon": "󰠡", "label": "Open drawings", "action": "hydro open drawings", "words": "plans blueprint sheets pdf measure scale"},
+
+    "apps.hydro-quotes": {"parent": "home", "icon": "󰈙", "label": "Quotes", "action": "hydro open quotes",
+      "words": "quote price estimate takeoff bid cost frp carbon"},
+
+    "home.messages": {"icon": "󰍩", "label": "Messages and mail", "words": "chat talk"},
+    "apps.WhatsApp": {"parent": "home.messages", "icon": "󰖣", "label": "WhatsApp", "action": "hydro open whatsapp", "words": "message chat text call"},
+    "apps.Gmail": {"parent": "home.messages", "icon": "󰊫", "label": "Gmail", "action": "hydro open gmail", "words": "email e-mail mail inbox letter send"},
+    "apps.Google Meet": {"parent": "home.messages", "icon": "󰕧", "label": "Google Meet", "action": "hydro open meet", "words": "video call meeting"},
+    "apps.Microsoft Teams": {"parent": "home.messages", "icon": "󰊻", "label": "Microsoft Teams", "action": "hydro open teams", "words": "video call meeting"},
+
+    "home.tools": {"icon": "󱁤", "label": "Tools", "words": "more"},
+    "apps.hydro-site": {"parent": "home.tools", "icon": "󰍒", "label": "Site check", "action": "hydro-ui site",
+      "words": "address location map flood zone seismic earthquake rain soil elevation wind weather"},
+    "home.tools.text": {"icon": "󱄽", "label": "Copy text from the screen", "action": "hydro-ui text", "words": "ocr read scan picture words"},
+    "home.tools.markup": {"icon": "󱇣", "label": "Screenshot and mark up", "action": "hydro-ui markup", "words": "snip capture annotate arrow draw circle picture snapshot"},
+    "home.tools.dictate": {"icon": "󰍬", "label": "Dictate", "action": "hydro-ui dictate", "words": "dictation speak voice type microphone talk"},
+    "home.tools.reminder": {"icon": "󰀠", "label": "Set a reminder", "action": "hydro-ui reminder", "words": "remind alarm timer alert later"},
+    "home.tools.reminders": {"icon": "󰂚", "label": "See my reminders", "action": "omarchy-reminder show", "words": "alarm timer upcoming"},
+
+    "home.apps": {"icon": "󰀻", "label": "Apps", "words": "programs open start"},
+    "apps.rhino-crm": {"parent": "home.apps", "icon": "󰡉", "label": "Rhino CRM", "action": "hydro open crm", "words": "customers clients contacts leads sales"},
+    "apps.Google Drive": {"parent": "home.apps", "icon": "󰊶", "label": "Google Drive", "action": "hydro open drive", "words": "cloud share docs sheets files"},
+    "apps.org.freecad.FreeCAD": {"parent": "home.apps", "icon": "󰆧", "label": "CAD", "action": "hydro open cad", "words": "freecad 3d model part design dxf step autocad"},
+    "home.apps.browser": {"icon": "󰖟", "label": "Web browser", "action": "hydro open browser", "words": "internet chromium chrome google website"},
+    "home.apps.files": {"icon": "󰉋", "label": "Files", "action": "omarchy-launch-nautilus", "words": "folders documents downloads usb disk"},
+    "home.apps.all": {"icon": "󰀻", "label": "All apps", "action": "omarchy-shell omarchy.dock apps", "words": "applications programs list everything"},
+
+    "home.settings": {"icon": "󰒓", "label": "Settings and help", "words": "options"},
+    "home.settings.wifi": {"icon": "󰖩", "label": "Wi-Fi", "action": "omarchy-shell omarchy.network open", "words": "wifi internet network connect wireless hotspot"},
+    "home.settings.bluetooth": {"icon": "󰂯", "label": "Bluetooth", "action": "omarchy-shell omarchy.bluetooth open", "words": "headphones headset earbuds mouse keyboard pair connect"},
+    "home.settings.sound": {"icon": "󰕾", "label": "Sound", "action": "omarchy-shell omarchy.audio open", "words": "volume audio speaker headphones microphone louder quieter mute"},
+    "home.settings.battery": {"icon": "󰁹", "label": "Battery", "action": "omarchy-shell omarchy.power open", "words": "power charge saver"},
+    "home.settings.night": {"icon": "󰖔", "label": "Night light on or off", "action": "omarchy-toggle-nightlight", "words": "warm yellow screen eyes blue"},
+    "home.settings.quiet": {"icon": "󰂛", "label": "Pop-up messages on or off", "action": "omarchy-toggle-notification-silencing", "words": "notifications silence do not disturb quiet popup"},
+    "home.settings.awake": {"icon": "󰅶", "label": "Keep the screen on", "action": "omarchy-toggle-idle", "words": "stay awake sleep presentation meeting"},
+    "home.settings.language": {"icon": "󰗊", "label": "Language", "provider": "languages", "words": "urdu arabic english translate"},
+    "home.settings.keys": {"icon": "󰌌", "label": "Show the keys", "action": "omarchy-menu-keybindings", "words": "keyboard shortcuts help hotkeys"},
+    "home.settings.health": {"icon": "󰗶", "label": "Is my computer OK?", "action": "hydro-ui health", "words": "check slow problem broken fix help memory disk"},
+    "about": {"parent": "home.settings", "label": "About this computer", "words": "version system info"},
+
+    "home.lock": {"icon": "󰐥", "label": "Lock or shut down", "target": "system", "words": "power off turn off restart reboot sleep log out"},
+
+    "apps": {"hidden": true},
+    "system": {"hidden": true},
+    "system.screensaver": {},
+    "system.lock": {"words": "away leave"},
+    "system.suspend": {"label": "Sleep", "words": "suspend"},
+    "system.hibernate": {},
+    "system.logout": {"label": "Log out", "words": "logout sign out"},
+    "system.reboot": {"label": "Restart", "words": "reboot"},
+    "system.shutdown": {"label": "Shut down", "words": "shutdown power off turn off"}
+  }
+}

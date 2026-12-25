@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Photos
+Comment=Look at a photo; the arrow keys go through its folder
+Exec=imv-dir %F
+Icon=multimedia-photo-viewer
+Terminal=false
+NoDisplay=true
+Categories=Graphics;Viewer;
+MimeType=image/jpeg;image/png;image/heif;image/heic;image/avif;image/webp;image/tiff;image/gif;image/bmp;image/jxl;

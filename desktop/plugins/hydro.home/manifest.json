@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "hydro.home",
+  "name": "Home button",
+  "version": "1.0.0",
+  "author": "hydro-os",
+  "description": "Opens the Home menu",
+  "kinds": ["bar-widget"],
+  "entryPoints": {"barWidget": "Home.qml"},
+  "barWidget": {
+    "displayName": "Home button",
+    "description": "Opens the Home menu",
+    "category": "Launchers",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}

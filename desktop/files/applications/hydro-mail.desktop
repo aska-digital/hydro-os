@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Saved mail
+Comment=Read a saved e-mail
+Exec=hydro-mail %f
+Icon=mail-message
+Terminal=false
+NoDisplay=true
+Categories=Office;
+MimeType=message/rfc822;

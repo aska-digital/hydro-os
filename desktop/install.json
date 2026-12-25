@@ -1,0 +1,21 @@
+{
+  "bins": ["bin/hydro-ui", "bin/hydro-mail", "bin/hydro-menu-build"],
+  "files": [
+    {"src": "files/nautilus/hydro.py", "dest": "~/.local/share/nautilus-python/extensions/hydro.py"}
+  ],
+  "dirs": [
+    {"src": "plugins/hydro.home", "dest": "~/.config/omarchy/plugins/hydro.home"},
+    {"src": "plugins/hydro.apps", "dest": "~/.config/omarchy/plugins/hydro.apps"},
+    {"src": "files/applications", "dest": "~/.local/share/applications"},
+    {"src": "templates", "dest": "~/Templates"}
+  ],
+  "generate": [
+    {"run": ["bin/hydro-menu-build"], "dest": "~/.config/omarchy/extensions/omarchy-menu.jsonc"}
+  ],
+  "merge_ini": [
+    {"src": "files/mimeapps.list", "dest": "~/.config/mimeapps.list"},
+    {"src": "files/user-dirs.dirs", "dest": "~/.config/user-dirs.dirs"}
+  ],
+  "bar": {"replace": {"omarchy.menu": "hydro.home", "omarchy.workspaces": "hydro.apps"}},
+  "after": [["omarchy-shell", "shell", "rescanPlugins"], ["desktop/files/jobs-in-files.sh"]]
+}

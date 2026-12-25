@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Calculator
+Comment=Sums and conversions in feet, inches and metric
+Exec=hydro-ui calc
+Icon=accessories-calculator
+Terminal=false
+Keywords=sum;math;convert;units;feet;inches;metric;mpa;psi;rebar;
+Categories=Utility;Calculator;

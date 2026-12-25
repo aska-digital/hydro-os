@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "hydro.apps",
+  "name": "Apps",
+  "version": "1.0.0",
+  "author": "hydro-os",
+  "description": "One place per app, and a button to talk to Jarvis",
+  "kinds": ["bar-widget"],
+  "entryPoints": {"barWidget": "Apps.qml"},
+  "barWidget": {
+    "displayName": "Apps",
+    "description": "One place per app, and a button to talk to Jarvis",
+    "category": "Launchers",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}

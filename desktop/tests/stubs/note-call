@@ -1,0 +1,15 @@
+#!/usr/bin/python3
+# Stands in for any command: notes the call, and does what $STUB/<name>.json says.
+import json, os, sys
+stub, name = os.environ["STUB"], os.path.basename(sys.argv[0])
+with open(stub + "/log", "a") as f:
+    f.write(json.dumps({"ran": [name, *sys.argv[1:]]}, ensure_ascii=False) + "\n")
+try:
+    with open(f"{stub}/{name}.json") as f:
+        plan = json.load(f)
+except OSError:
+    plan = {}
+plan = plan.get(sys.argv[1] if len(sys.argv) > 1 else "", plan)
+sys.stdout.write(plan.get("out", "u 7\n" if name == "busctl" else ""))
+sys.stderr.write(plan.get("err", ""))
+sys.exit(plan.get("exit", 0))
