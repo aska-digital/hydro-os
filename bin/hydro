@@ -30,7 +30,7 @@ if [[ $window != none && ${command[0]} != /* ]]; then
 fi
 
 program=${command[0]}; [[ $program == uwsm-app ]] && program=${command[2]}
-command -v "$program" >/dev/null || fail "$name is not installed on this computer." "Ask Jarvis or whoever looks after it to add it."
+command -v "$program" >/dev/null || fail "$name is not installed on this computer." "Ask whoever looks after this laptop to add it."
 
 # A slow start invites a second press. Ignore it instead of opening two windows.
 run=${XDG_RUNTIME_DIR:-$HOME/.cache}/hydro; mkdir -p "$run"

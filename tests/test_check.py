@@ -1,5 +1,5 @@
 """hydro check: says what a person needs to know, in both forms, and never changes anything."""
-import json, unittest
+import contextlib, io, json, shutil, unittest
 from unittest import mock
 from support import HomeTest, needs_omarchy
 import check, hydro
@@ -40,6 +40,21 @@ class Check(HomeTest):
         self.assertIn("signed out", by_id["phone"])
         self.assertIn("need attention", rows["say"])
 
+    def test_a_reset_is_named_with_what_to_do(self):
+        self.todays_home()
+        self.hydro("apply")
+        bar = self.home / ".config/omarchy/shell.json"
+        shutil.copy("/etc/skel/.config/hypr/hyprland.lua", self.home / ".config/hypr")
+        shutil.copy("/etc/skel/.config/omarchy/shell.json", bar)
+        rows, by_id = self.found()
+        self.assertEqual([(r["id"], r["fix"]) for r in rows["attention"] if r["id"] in ("reset", "keys", "reload", "bar")],
+                         [("reset", "Run: hydro apply"), ("bar", "Run: hydro apply")])
+        self.assertIn("Omarchy's own keys", by_id["reset"])
+        self.hydro("apply")
+        self.assertFalse({"reset", "bar", "keys"} & set(self.found()[1]))
+        bar.write_text(bar.read_text().replace("hydro.home", "omarchy.menu").replace("hydro.apps", "omarchy.workspaces").replace("dddd HH:mm", "HH:mm"))
+        self.assertNotIn("bar", self.found()[1], "his own bar is not a fault")
+
     def test_two_apps_on_one_screen_are_reported(self):
         self.stock_home()
         with open(self.home / ".config/hypr/hyprland.lua", "a") as f:
@@ -53,6 +68,15 @@ class Check(HomeTest):
             with mock.patch.object(check, "report", return_value=answer), mock.patch.object(check, "run") as run:
                 self.assertEqual(check.main(hydro.Home(self.home), False, True), 0)
                 self.assertEqual(run.call_count, sent)
+
+    def test_the_first_line_says_how_many_things_are_wrong(self):
+        """Jarvis reads out only that line."""
+        row = {"id": "x", "text": "The disk is full.", "fix": "f"}
+        for bad, first in (([], "Everything is fine: 76 keys work."), ([row], "One thing needs attention"), ([row, row], "2 things need attention")):
+            answer = {"ok": not bad, "say": "", "attention": bad, "good_to_know": [], "fine": ["76 keys work"]}
+            with mock.patch.object(check, "report", return_value=answer), contextlib.redirect_stdout(io.StringIO()) as out:
+                check.main(hydro.Home(self.home), False, False)
+            self.assertEqual(out.getvalue().splitlines()[0], first)
 
 
 if __name__ == "__main__":

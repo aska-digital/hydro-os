@@ -8,7 +8,8 @@
    large AI, Python or Node job goes first. There is no list of programs to prefer, on purpose:
    that adds the same 300 points to small and large ones, and a dry run here then picked an
    idle AI helper instead of the biggest job.
-2. **Reading Arabic and Urdu scans**: two small language files for tesseract. They are installed
+2. **Reading Arabic and Urdu scans**: two small language files for tesseract. With them, Home has
+   a second row for copying text from the screen: Copy Urdu or Arabic. They are installed
    only if nothing else would have to change with them. Otherwise it says so: run
    `omarchy update` first.
 

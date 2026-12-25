@@ -19,7 +19,6 @@
     {"name": "systemd-tmpfiles-clean.timer", "enable": true}
   ],
   "after": [
-    ["bash", "-c", "mkdir -p -m 700 ~/.cache/tmp"],
     ["bash", "-c", "update-desktop-database -q ~/.local/share/applications"],
     ["scripts/install-webapps.sh"]
   ]

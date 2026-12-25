@@ -8,15 +8,26 @@
   brings that app back.
 - Hold **Caps Lock** and speak to ask Jarvis.
 
+## A job from start to finish
+1. **Home > Jobs > New job.** That job stays the open one: notes and new drawings go to it until you open another.
+2. **Photos** from the phone: Home > Jobs > Add photos.
+3. **Drawings**: in Files, right-click the PDF and choose **Open in Drawings**. A copy goes into the job.
+4. **Quote**: tick the sheets in Drawings and press **Quote these sheets**, or right-click the PDF and choose
+   **Quote this drawing**. A quote says DRAFT until your own prices are in it.
+5. **Send it**: Excel and Print save to Downloads. Right-click the file there and choose **Add to a job**;
+   a file with "quote" in its name goes to the job's Quotes.
+6. **Letters**: Home > Jobs > New letter or form. It is saved in the job.
+
 ## If something looks wrong
-1. Run `hydro check` in a terminal (**Super + Enter**), or pick Health in Home. It says what is
-   wrong and what to do.
+1. Type "OK" in Home and pick **Is my computer OK?** It says what is wrong and what to do.
+   `hydro check` in a terminal (**Super + Enter**) says the same.
 2. If it began after a change to the desktop, run `hydro undo`.
 3. If the keys stop working, Omarchy's own keys come on by themselves. **Super + Enter** still
    opens a terminal: run `hydro apply`.
 
 ## Updates
-Every few weeks, when no call is coming up, save your work, run `omarchy update` and restart.
+Every few weeks, when no call is coming up, save your work, type "update" in Home, pick **Update
+this computer** and restart afterwards.
 It brings the whole system up together, after a snapshot when it can make one. Do not install
 single packages with `pacman -Sy`: half an update can stop programs from starting.
 

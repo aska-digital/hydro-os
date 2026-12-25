@@ -6,10 +6,15 @@ Levels: "attention" (something is broken or about to be), "note" (good to know),
 import ctypes, json, os, re, shutil, struct, time
 from pathlib import Path
 
-from hydro import HERE, OMARCHY, Config, bind_count, config_errors, look, mark, nice_keys, plain_error, read, run
+from hydro import HERE, OMARCHY, Config, bind_count, config_errors, is_stock_bar, look, mark, plain_error, read, run
 
 GB = 1 << 30
 HELPER = "Ask whoever looks after this laptop."
+
+
+def was_reset(home):
+    """"omarchy refresh hyprland", or a big update, puts Omarchy's own settings back over ours."""
+    return bool(home.applied()["files"]) and "-- >>> hydro >>>" not in (read(home.hypr / "hyprland.lua") or "")
 
 
 def setup(home):
@@ -17,6 +22,11 @@ def setup(home):
     if not applied["files"]:
         yield "attention", "setup", "This desktop has not been set up with hydro yet.", "Run: hydro apply"
         return
+    if was_reset(home):
+        yield "attention", "reset", "The desktop was set back to Omarchy's own keys.", "Run: hydro apply"
+    bar = read(home.bar) or ""
+    if applied.get("bar") and not any(f'"{ours}"' in bar for ours in applied["bar"].values()) and is_stock_bar(bar):
+        yield "attention", "bar", "The bar was set back to Omarchy's own, without the Home button.", "Run: hydro apply"
     changed = [n for n, ours in applied["files"].items() if mark(look(home.path(n))) != ours]
     if changed:
         yield ("note", "edited", f"{count(len(changed), 'installed file')} changed since the last apply: {some(changed)}.",
@@ -24,11 +34,13 @@ def setup(home):
 
 
 def keys(home):
+    if was_reset(home):
+        return  # whatever else is wrong with the keys comes from that
     config = Config(home)
     problems = config.broken()
     for problem in problems:
         ours = any("/hypr/hydro/" in e for e in config.errors)
-        yield "attention", "keys", problem, "Run: hydro apply" if ours else "Ask Jarvis to repair that file, or run: hydro undo"
+        yield "attention", "keys", problem, "Run: hydro apply" if ours else HELPER
     if home.live and (live := bind_count()) is not None:
         refused = [] if problems else [e for e in config_errors().splitlines() if ".lua:" in e]
         if refused:
@@ -141,7 +153,7 @@ def updates(home):
         days = int((time.time() - time.mktime(time.strptime(last[-1].decode(), "%Y-%m-%d"))) / 86400)
         if days > 30:
             yield ("attention" if days > 90 else "note", "updates", f"The last update was {days} days ago.",
-                   "When you have half an hour and no call coming up: run omarchy update, then restart.")
+                   "When you have half an hour and no call coming up: Home > Settings and help > Update this computer, then restart.")
 
 
 def safety(home):
@@ -185,15 +197,15 @@ def report(home):
 
 def main(home, as_json, notify):
     result = report(home)
+    title = count(len(result["attention"]), "thing") + (" needs" if len(result["attention"]) == 1 else " need") + " attention"
     if as_json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
     elif notify:
         if not result["ok"]:
-            title = count(len(result["attention"]), "thing") + (" needs" if len(result["attention"]) == 1 else " need") + " attention"
             body = "\n".join(row["text"] for row in result["attention"][:3])
             run(["omarchy-notification-send", "-g", "󰋼", title, body, "--exec", "hydro-ui", "health"])
     else:
-        for title, rows in (("Needs attention", result["attention"]), ("Good to know", result["good_to_know"])):
+        for title, rows in ((title, result["attention"]), ("Good to know", result["good_to_know"])):
             if rows:
                 print(title, *(f"  {row['text']}\n      {row['fix']}" for row in rows), "", sep="\n")
         if result["ok"]:

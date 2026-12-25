@@ -102,7 +102,8 @@ Exit 2 when it is not a calculation, so callers can pass the words to Jarvis.
 ### job
 `job list|new NAME|open [NAME]|path [NAME]|current|note TEXT [--job NAME]|add FILE... [--job NAME] [--to Drawings]`
 `--json` on list, path, current. Names match loosely; an ambiguous name exits 2
-and lists the matches.
+and lists the matches. `add` files by the name first ("quote" to Quotes, "Site check" to Calcs), then by the kind of file.
+What it says is shown in pop-ups and spoken, so it never names a command.
 
 ### site
 `site "<address>" | <lat>,<lon> [--job NAME] [--json] [--open]` writes one page
@@ -112,7 +113,7 @@ source and date. A source that is down is shown as "not available", not hidden.
 ### quotes and drawings (quote-builder)
 `quotes open|start|stop|status` starts the local server on demand at
 `http://quotes.localhost:8750` and stops it when idle and no job is running.
-`drawings app | add FILE... [--job NAME] | list | find WORDS | open SHEET | text SHEET | image SHEET -o FILE | extract SHEETS -o FILE`
+`drawings app | add FILE... [--job NAME] | quote FILE... [--job NAME] | list | find WORDS | open SHEET | text SHEET | image SHEET -o FILE | extract SHEETS -o FILE`
 `--json` on list and find. The page is `http://drawings.localhost:8750/drawings`.
 
 ### cad (jarvis-cad)
@@ -120,5 +121,12 @@ source and date. A source that is down is shown as "not available", not hidden.
 Runs FreeCAD without its window; the window opens only for `cad open`.
 
 ### hydro-ui (questions asked through the shell's own menu)
-`hydro-ui calc|find|ask|job-open|job-new|note|site|drawing|text|markup|photos|dictate|reminder|health`
-Each is one Home menu row. Missing tools give a plain message, never silence.
+`hydro-ui calc|find|ask|job-open|job-new|note|letter|site|drawing|text|markup|photos|dictate|reminder|health`
+Each is one Home menu row. `hydro-ui files job|drawings|quote|ask|jpg FILE...` is what Files offers on a right-click.
+Missing tools give a plain message, never silence.
+
+### The open job, and where things go
+The job last opened (`~/Jobs/.current`) is used without asking for notes and for drawings added from Files, and the
+message names it. A drawing that is inside a job already stays with that job. Photos, letters and Add to a job ask, with the open job first.
+Site checks, `cad make` and exported quotes go to `~/Documents/Site checks`, `~/Designs` and `~/Downloads` unless a job is
+named; Add to a job files them.
